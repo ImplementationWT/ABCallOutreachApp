@@ -1,4 +1,7 @@
+import { after } from 'next/server';
+import type { Db } from 'mongodb';
 import { getDb } from '@/lib/db/mongodb';
+import { appUrlOf, deliver, type HandoffJob } from '@/lib/db/handoff';
 import { endWorkday, reactivateContact, reassign, reopenWorkday, saveResult } from '@/lib/db/work';
 import { HttpError, LOCAL_TIME } from '@/lib/db/server-state';
 import { forbidden, requirePerm } from '@/lib/auth/session';
@@ -10,7 +13,15 @@ import type { RepKey } from '@/lib/domain';
  *   endday / reopenday                the rep's workday
  *   reassign  { to, n }               Outreach Manager: change (contacts of `rep` move to `to`)
  *   reactivate { ct }                 a contact on hold: its assigned rep, the Outreach Manager or an administrator
+ * A result that creates a lead is sent to n8n after the response (lib/db/handoff.ts): the save never waits for it.
  * Every write of a rep goes through here or /api/allocate; POST /api/state does not take them. */
+/** Sends the hand-off after the response, and answers without it (the payload stays on the server). */
+function withHandoff<T extends { handoff?: HandoffJob }>(db: Db, r: T) {
+  const { handoff, ...rest } = r;
+  if (handoff) after(() => deliver(db, handoff).then(() => undefined));
+  return Response.json({ ...rest, ...(handoff ? { handoff: 'pending' } : {}) });
+}
+
 export async function POST(req: Request) {
   const a = await requirePerm('rep.workspace');
   if ('res' in a) return a.res;
@@ -24,7 +35,7 @@ export async function POST(req: Request) {
     if (b.action === 'reactivate') return Response.json(await reactivateContact(db, now, { admin: isOutreachManager(a.user), person: me.person, name: a.user.name }, String(b.ct ?? '')));
     if (!mayActFor(me, rep)) return forbidden();
     switch (b.action) {
-      case 'save': return Response.json(await saveResult(db, now, rep, { ct: String(b.ct ?? ''), out: String(b.out ?? ''), note: typeof b.note === 'string' ? b.note : '', fu: typeof b.fu === 'string' ? b.fu : null, key: typeof b.key === 'string' ? b.key : undefined, ph: b.ph == null ? null : Number(b.ph) }));
+      case 'save': return withHandoff(db, await saveResult(db, now, rep, { ct: String(b.ct ?? ''), out: String(b.out ?? ''), note: typeof b.note === 'string' ? b.note : '', fu: typeof b.fu === 'string' ? b.fu : null, key: typeof b.key === 'string' ? b.key : undefined, ph: b.ph == null ? null : Number(b.ph) }, appUrlOf(req)));
       case 'endday': return Response.json(await endWorkday(db, now, rep));
       case 'reopenday': return Response.json(await reopenWorkday(db, now, rep));
       case 'reassign': {

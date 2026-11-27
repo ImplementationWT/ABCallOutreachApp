@@ -36,6 +36,8 @@ export const SCHEMAS: Record<CollectionName, Schema> = {
     props: { bsonType: 'array', minItems: 1, items: str }, pst: { bsonType: 'object' }, ownerKey: str,
     firstName: strN, lastName: strN, emails: { bsonType: 'array', items: str },
     mailAddr: strN, mailCity: strN, mailState: strN, mailZip: strN,
+    // Hand-off to sales by property (lib/domain/handoff.ts), written only by the server
+    handoff: { bsonType: 'object' },
   }),
   phone_numbers: obj(['ct', 'idx', 'n', 'st'], { _id: str, ct: str, idx: num, n: str, st: enumOf(['untested', 'ok', 'bad']) }),
   // Permanent campaigns: active until paused or ended. `date` only on the daily campaigns from before

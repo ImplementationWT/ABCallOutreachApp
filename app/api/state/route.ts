@@ -36,6 +36,14 @@ const WRITE_PERM: Partial<Record<CollectionName, Perm>> = { campaigns: 'mgr.mana
 const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations'];
 const MAX_DOCS = 2000;
 
+/** A contact's hand-off to sales (`handoff`) is written only by the server (lib/db/handoff.ts): a
+ * contact sent from the browser keeps the state the database has, even if the browser's copy is older. */
+async function keepHandoff(db: Awaited<ReturnType<typeof getDb>>, docs: Doc[]) {
+  const ids = docs.filter(d => d && d._id != null).map(d => d._id);
+  const cur = new Map((await db.collection<Doc>('contacts').find({ _id: { $in: ids } }, { projection: { handoff: 1 } }).toArray()).map(d => [String(d._id), d.handoff]));
+  for (const d of docs) { if (!d) continue; const h = cur.get(String(d._id)); if (h) d.handoff = h; else delete d.handoff; }
+}
+
 export async function POST(req: Request) {
   let user;
   try { user = await currentUserDoc(); } catch { return Response.json({ error: 'Could not reach the database' }, { status: 503 }); }
@@ -55,6 +63,7 @@ export async function POST(req: Request) {
     const result: Record<string, { upserted: number; deleted: number }> = {};
     for (const n of names as CollectionName[]) {
       const ch = changes[n]!;
+      if (n === 'contacts' && ch.upsert?.length) await keepHandoff(db, ch.upsert);
       const ops: AnyBulkWriteOperation<Doc>[] = [
         ...(ch.upsert || []).filter(d => d && d._id != null).map(d => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } })),
         ...(ch.delete || []).map(id => ({ deleteOne: { filter: { _id: id } } })),
