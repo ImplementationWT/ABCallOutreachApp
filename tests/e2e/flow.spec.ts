@@ -121,6 +121,8 @@ test('artifact and app walk the same', async ({ browser }) => {
     // Performance, Daily emails and monday sync were removed: the rules step points to Reports
     'tour 7:': app => { expect(app).toContain(bare('Global Assignment Rules: allocation size')); expect(app).toContain(bare('Reports: Calls Made, Connects and New Leads')); expect(app).not.toContain(bare('Daily emails')); },
     'sync:': app => expect(app).toBe(bare('sync: removed')),
+    // feat/lead-handoff: each outbound lead shows where it is in monday instead of "In AB Leads (monday)"
+    'leads:': (app, art) => expect(app.replace(/(Outbound,[A-Za-z]+)(Notsenttomonday|Notsent|Sending|Dealcreated,deal\d+|Alreadyinmonday,deal\d+)/g, '$1InABLeads(monday)')).toBe(sprint18(art)),
   };
   for (let i = 0; i < a.length; i++) {
     const own = Object.keys(OWN).find(k => a[i].startsWith(k));
