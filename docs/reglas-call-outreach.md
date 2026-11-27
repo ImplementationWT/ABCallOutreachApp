@@ -126,3 +126,17 @@ El catálogo está en la colección `outcomes` y lo cambia el Outreach Manager (
 | --- | --- | --- | --- |
 | 11.1 | Proveedor | RingCentral reemplazará a Orum. Todavía no tenemos la cuenta | Acordada |
 | 11.2 | Mientras tanto | Marcado manual: el rep llama con un clic desde su lista o desde la ficha del contacto (enlace `tel:` con el número normalizado) y registra el resultado en la misma vista. Los números inválidos no se ofrecen | Acordada |
+
+## 12. Paso a ventas (monday)
+
+| # | Regla | Valor | Estado |
+| --- | --- | --- | --- |
+| 12.1 | Cuándo se pasa | Al guardar un resultado marcado "crea lead" en el catálogo (hoy Working on Plans e Interested), después de aplicar las demás reglas | Acordada |
+| 12.2 | Cómo llega a ventas | La app manda el lead al workflow de n8n de Arzuman Brothers. El workflow crea un deal en el tablero Deals de monday ("Design \| Build"): Deal Stage "Deal Qualification", Lead Source "Cold Call", Lead Source Name vacío, Date Created con la fecha del envío y Related Contact. Además agrega un update con el formato del aviso que llegaba de Orum. Columnas: `docs/paso-a-ventas-columnas-monday.md` | Acordada |
+| 12.3 | Qué se envía | Los IDs del contacto y de la propiedad, el nombre de la propiedad y su dirección completa, el contacto con sus teléfonos válidos normalizados y su correo, el rep, el resultado, la fecha y hora del Pacífico, las notas de las llamadas a ese contacto (de la más reciente a la más antigua) y el enlace a su ficha en la app | Acordada |
+| 12.4 | Deal que ya existe | Si en Deals ya hay un item con el mismo nombre de propiedad, no se crea otro. El nombre se compara normalizado: sin mayúsculas ni espacios dobles, y con St/Street, Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road y Blvd/Boulevard unificados | Acordada |
+| 12.5 | Contacto en monday | Se busca por teléfono, después por correo y, si no tiene ninguno de los dos, por nombre. Si existe, se reutiliza tal como está y solo se crea el deal relacionado con él, aunque ya tenga otra propiedad. Si no existe, se crea en Contacts con Contact Type "Design/Build", el teléfono, la ubicación de la propiedad y el correo | Acordada |
+| 12.6 | El rep no espera | El resultado se guarda aunque n8n falle. El envío se hace después de responder | Acordada |
+| 12.7 | Reintentos | Si el envío falla, la app reintenta 3 veces, y cada espera dura el doble que la anterior (30 s, 1 min y 2 min). Si sigue fallando, queda en monday sync, en el Outreach Manager, con el contacto, el error y un botón Retry. Solo lo ve quien tiene Outreach Manager: change | Acordada |
+| 12.8 | Nunca dos veces | Un contacto que ya tiene un deal guardado para esa propiedad no se vuelve a enviar | Acordada |
+| 12.9 | Estado en la app | El contacto guarda el estado del envío por propiedad: pendiente, enviado, saltado por duplicado o con error. Guarda también el ID del deal y la fecha. Hand-offs to sales muestra ese estado en cada lead | Acordada |
