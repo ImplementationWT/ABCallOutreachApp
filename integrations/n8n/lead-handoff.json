@@ -1,0 +1,785 @@
+{
+  "name": "Call Outreach: lead to monday deal",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "call-outreach-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "lead-handoff-01",
+      "name": "Lead from the app",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6b0f9a52-3c2e-4d8e-9a51-1f0c2b7d4e10"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\n// Paste here the same value as N8N_LEAD_WEBHOOK_SECRET in the app (docs/paso-a-ventas-n8n.md).\nconst SECRET = 'PASTE_THE_SHARED_SECRET_HERE';\nconst r = checkRequest($input.first().json, SECRET);\nreturn [{ json: r.ok ? { ok: true, lead: r.lead, search: dealSearch(r.lead) } : r }];\n"
+      },
+      "id": "lead-handoff-02",
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "Request ok?-c",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "lead-handoff-03",
+      "name": "Request ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "API-Version",
+              "value": "2024-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.search) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "lead-handoff-04",
+      "name": "monday: find deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\nconst lead = $('Check request').first().json.lead;\nconst res = $input.first().json;\nconst err = mondayErrors(res);\nif (err) throw new Error(err);\nconst deal = matchDeal(res, lead);\nreturn [{ json: { found: !!deal, response: deal ? { status: 'skipped', deal_id: deal.id, deal_name: deal.name, dry_run: lead.dry_run } : null, search: contactSearch(lead) } }];\n"
+      },
+      "id": "lead-handoff-05",
+      "name": "Match deal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "Deal exists?-c",
+              "leftValue": "={{ $json.found === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "lead-handoff-06",
+      "name": "Deal exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "API-Version",
+              "value": "2024-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.search) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "lead-handoff-07",
+      "name": "monday: find contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        260
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\nconst lead = $('Check request').first().json.lead;\nconst res = $input.first().json;\nconst err = mondayErrors(res);\nif (err) throw new Error(err);\nconst contact = matchContact(res, lead);\nreturn [{ json: { contact, isNew: !contact, dry_run: lead.dry_run, plan: dryRunPlan(lead, contact), create: contact ? null : createContact(lead) } }];\n"
+      },
+      "id": "lead-handoff-08",
+      "name": "Pick contact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        260
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "Dry run?-c",
+              "leftValue": "={{ $json.dry_run === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "lead-handoff-09",
+      "name": "Dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "New contact?-c",
+              "leftValue": "={{ $json.isNew === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "lead-handoff-10",
+      "name": "New contact?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "API-Version",
+              "value": "2024-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.create) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "lead-handoff-11",
+      "name": "monday: create contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\nconst lead = $('Check request').first().json.lead;\nconst picked = $('Pick contact').first().json;\nlet contactId = picked.contact ? picked.contact.id : null;\nif (!contactId) {\n  const res = $input.first().json;\n  const err = mondayErrors(res);\n  if (err) throw new Error(err);\n  contactId = res.data && res.data.create_item && res.data.create_item.id;\n  if (!contactId) throw new Error('monday did not return the id of the new contact');\n}\nreturn [{ json: { contact_id: String(contactId), body: createDeal(lead, contactId) } }];\n"
+      },
+      "id": "lead-handoff-12",
+      "name": "Build deal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "API-Version",
+              "value": "2024-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "lead-handoff-13",
+      "name": "monday: create deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\nconst lead = $('Check request').first().json.lead;\nconst res = $input.first().json;\nconst err = mondayErrors(res);\nif (err) throw new Error(err);\nconst dealId = res.data && res.data.create_item && res.data.create_item.id;\nif (!dealId) throw new Error('monday did not return the id of the new deal');\nreturn [{ json: { deal_id: String(dealId), contact_id: $('Build deal').first().json.contact_id, body: createUpdate(lead, dealId) } }];\n"
+      },
+      "id": "lead-handoff-14",
+      "name": "Build update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "API-Version",
+              "value": "2024-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "lead-handoff-15",
+      "name": "monday: add update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Logic of the lead hand-off workflow (lead-handoff.json), as plain functions so it can be tested\n * (tests/feat/n8n-workflow.test.ts). build.mjs copies this file into each Code node of the workflow,\n * without the `export` keywords. No imports, no credentials. */\n\nconst BOARDS = { deals: '9964253906', contacts: '9964254211' };\nconst COLS = {\n  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },\n  contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },\n};\nconst VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };\n\nconst ABBR = { street: 'st', avenue: 'ave', drive: 'dr', place: 'pl', road: 'rd', boulevard: 'blvd' };\n/** Property names compared without case, punctuation or double spaces, and with St/Street,\n * Ave/Avenue, Dr/Drive, Pl/Place, Rd/Road, Blvd/Boulevard the same. */\nfunction normName(s) {\n  return String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\\s+/g, ' ').trim()\n    .split(' ').map(w => ABBR[w] || w).join(' ');\n}\n/** The street line: what comes before the first comma (\"123 Main St, Altadena, CA\" -> \"123 main st\"). */\nconst streetLine = s => normName(String(s || '').split(',')[0]);\n/** Same property: the whole name, or the street line (monday names often add city and zip). */\nfunction sameProperty(a, b) {\n  const na = normName(a), nb = normName(b);\n  if (!na || !nb) return false;\n  return na === nb || (streetLine(a) !== '' && streetLine(a) === streetLine(b));\n}\nconst digits10 = s => String(s || '').replace(/\\D/g, '').slice(-10);\n\n/** Checks the request: the shared secret (401) and the fields the workflow needs (400). */\nfunction checkRequest(input, secret) {\n  const headers = input.headers || {};\n  const got = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\n  if (!secret || secret === 'PASTE_THE_SHARED_SECRET_HERE' || got !== secret) return { ok: false, http: 401, body: { status: 'error', step: 'Check request', message: 'Invalid secret' } };\n  const b = input.body || {};\n  const missing = ['contact_id', 'property_id', 'property_name', 'contact_name'].filter(k => !String(b[k] || '').trim());\n  if (missing.length) return { ok: false, http: 400, body: { status: 'error', step: 'Check request', message: 'Missing ' + missing.join(', ') } };\n  const lead = {\n    ...b,\n    phones: (Array.isArray(b.phones) ? b.phones : []).map(String).filter(p => digits10(p).length === 10),\n    email: String(b.email || '').trim() || null,\n    notes: Array.isArray(b.notes) ? b.notes : [],\n    dry_run: b.dry_run === true || b.dry_run === 'true' || (input.query || {}).dry_run === 'true',\n  };\n  return { ok: true, lead };\n}\n\nconst pageOf = (alias, board, col, v) => `${alias}: boards(ids: [${board}]) { items_page(limit: 100, query_params: {rules: [{column_id: \"${col}\", compare_value: ${JSON.stringify(v)}, operator: contains_text}]}) { items { id name column_values(ids: [\"contact_phone\", \"contact_email\"]) { id text } } } }`;\n/** Deals whose name contains the house number (or the first word): the match is then made here. */\nfunction dealSearch(lead) {\n  const first = normName(lead.property_name).split(' ')[0] || lead.property_name;\n  return { query: `query { ${pageOf('deals', BOARDS.deals, 'name', first)} }` };\n}\nconst itemsOf = (res, alias) => (((res.data || {})[alias] || [])[0] || {}).items_page?.items || [];\nfunction mondayErrors(res) {\n  if (!res || typeof res !== 'object') return 'Empty answer from monday';\n  if (res.errors && res.errors.length) return res.errors.map(e => e.message).join('; ');\n  if (res.error_message) return res.error_message;\n  return null;\n}\nfunction matchDeal(res, lead) {\n  const it = itemsOf(res, 'deals').find(i => sameProperty(i.name, lead.property_name));\n  return it ? { id: String(it.id), name: it.name } : null;\n}\n\n/** Contacts by phone first, then by email and, only when the lead has neither, by name. */\nfunction contactSearch(lead) {\n  const parts = [];\n  if (lead.phones.length) parts.push(pageOf('byPhone', BOARDS.contacts, COLS.contact.phone, digits10(lead.phones[0])));\n  if (lead.email) parts.push(pageOf('byEmail', BOARDS.contacts, COLS.contact.email, lead.email));\n  if (!lead.phones.length && !lead.email) parts.push(pageOf('byName', BOARDS.contacts, 'name', lead.contact_name));\n  return { query: `query { ${parts.join(' ')} }` };\n}\nconst colText = (it, id) => ((it.column_values || []).find(c => c.id === id) || {}).text || '';\nfunction matchContact(res, lead) {\n  const phones = new Set(lead.phones.map(digits10));\n  const p = itemsOf(res, 'byPhone').find(i => phones.has(digits10(colText(i, COLS.contact.phone))));\n  if (p) return { id: String(p.id), name: p.name, by: 'phone' };\n  const email = (lead.email || '').toLowerCase();\n  const e = email && itemsOf(res, 'byEmail').find(i => colText(i, COLS.contact.email).toLowerCase().split(/\\s+/).includes(email));\n  if (e) return { id: String(e.id), name: e.name, by: 'email' };\n  const n = itemsOf(res, 'byName').find(i => normName(i.name) === normName(lead.contact_name));\n  if (n) return { id: String(n.id), name: n.name, by: 'name' };\n  return null;\n}\n\n/** 'YYYY-MM-DD' of the lead (Pacific time, as the app sends it). */\nconst leadDate = lead => String(lead.at || '').slice(0, 10);\n\nfunction contactColumns(lead) {\n  const c = COLS.contact, v = { [c.type]: { label: VALUES.contactType }, [c.location]: lead.address || lead.property_name };\n  if (lead.first_name) v[c.first] = lead.first_name;\n  if (lead.last_name) v[c.last] = lead.last_name;\n  if (lead.phones.length) v[c.phone] = { phone: lead.phones[0].replace(/^\\+/, ''), countryShortName: 'US' };\n  if (lead.email) v[c.email] = { email: lead.email, text: lead.email };\n  return v;\n}\nconst createContact = lead => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.contacts, name: lead.contact_name, cols: JSON.stringify(contactColumns(lead)) },\n});\nfunction dealColumns(lead, contactId) {\n  const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };\n  if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };\n  return v;\n}\nconst createDeal = (lead, contactId) => ({\n  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',\n  variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },\n});\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n/** The update on the deal, in the format of the notice that came from Orum. */\nfunction updateLines(lead) {\n  const notes = lead.notes.length ? lead.notes.map(n => `${n.at}, ${n.rep}, ${n.outcome}: ${n.note}`) : ['n/a'];\n  return [\n    `New Inquiry | Cold Call — Call Outreach app (${lead.at_pt || lead.at || ''})`,\n    `Sales Rep: ${lead.rep || ''}`,\n    `Lead: ${lead.contact_name}`,\n    `Outcome: ${lead.outcome || ''}`,\n    `Address: ${lead.address || lead.property_name}`,\n    `Phone: ${lead.phones[0] || 'n/a'}`,\n    `Email: ${lead.email || 'n/a'}`,\n    `Notes: ${notes[0]}`,\n    ...notes.slice(1),\n    `Contact in the app: ${lead.contact_url || 'n/a'}`,\n  ];\n}\nconst createUpdate = (lead, dealId) => ({\n  query: 'mutation ($item: ID!, $body: String!) { create_update(item_id: $item, body: $body) { id } }',\n  variables: { item: String(dealId), body: updateLines(lead).map(esc).join('<br>') },\n});\n\n/** What a dry run answers: the searches made and what would be created. */\nfunction dryRunPlan(lead, contact) {\n  return {\n    status: 'dry_run',\n    deal: { action: 'create', board: BOARDS.deals, name: lead.property_name, columns: dealColumns(lead, contact ? contact.id : 0) },\n    contact: contact ? { action: 'reuse', id: contact.id, name: contact.name, found_by: contact.by } : { action: 'create', board: BOARDS.contacts, name: lead.contact_name, columns: contactColumns(lead) },\n    update: updateLines(lead),\n  };\n}\n\n// ----- This node -----\nconst res = $input.first().json;\nconst err = mondayErrors(res);\nconst done = $('Build update').first().json;\nif (err) throw new Error('The deal ' + done.deal_id + ' was created, but its update failed: ' + err);\nreturn [{ json: { status: 'created', deal_id: done.deal_id, contact_id: done.contact_id } }];\n"
+      },
+      "id": "lead-handoff-16",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ 200 }}"
+        }
+      },
+      "id": "lead-handoff-17",
+      "name": "Respond created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3520,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ 200 }}"
+        }
+      },
+      "id": "lead-handoff-18",
+      "name": "Respond skipped",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.plan }}",
+        "options": {
+          "responseCode": "={{ 200 }}"
+        }
+      },
+      "id": "lead-handoff-19",
+      "name": "Respond dry run",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The step that failed is the node this error came from.\nconst j = $input.first().json;\nconst e = j.error;\nconst message = typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e || j).slice(0, 300);\nreturn [{ json: { http: 500, body: { status: 'error', step: (typeof $prevNode !== 'undefined' && $prevNode.name) || 'unknown', message } } }];\n"
+      },
+      "id": "lead-handoff-20",
+      "name": "Error details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.http }}"
+        }
+      },
+      "id": "lead-handoff-21",
+      "name": "Respond error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        720
+      ]
+    }
+  ],
+  "connections": {
+    "Lead from the app": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Request ok?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request ok?": {
+      "main": [
+        [
+          {
+            "node": "monday: find deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monday: find deal": {
+      "main": [
+        [
+          {
+            "node": "Match deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match deal": {
+      "main": [
+        [
+          {
+            "node": "Deal exists?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deal exists?": {
+      "main": [
+        [
+          {
+            "node": "Respond skipped",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "monday: find contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monday: find contact": {
+      "main": [
+        [
+          {
+            "node": "Pick contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick contact": {
+      "main": [
+        [
+          {
+            "node": "Dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run?": {
+      "main": [
+        [
+          {
+            "node": "Respond dry run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "New contact?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New contact?": {
+      "main": [
+        [
+          {
+            "node": "monday: create contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monday: create contact": {
+      "main": [
+        [
+          {
+            "node": "Build deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build deal": {
+      "main": [
+        [
+          {
+            "node": "monday: create deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monday: create deal": {
+      "main": [
+        [
+          {
+            "node": "Build update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build update": {
+      "main": [
+        [
+          {
+            "node": "monday: add update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "monday: add update": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Respond created",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error details": {
+      "main": [
+        [
+          {
+            "node": "Respond error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
