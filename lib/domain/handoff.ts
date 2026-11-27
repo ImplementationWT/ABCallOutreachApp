@@ -47,6 +47,16 @@ export function setHandoff(c: Contact, h: Handoff) {
 
 export const fullAddress = (p: Property) => [p.addr, p.city, [p.state, p.zip].filter(Boolean).join(' ')].map(s => (s || '').trim()).filter(Boolean).join(', ');
 
+/** 'YYYY-MM-DDTHH:MM', Pacific time (the real clock, not the demo day). */
+export function nowPT(d = new Date()) {
+  const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
+  return `${f.year}-${f.month}-${f.day}T${f.hour}:${f.minute}`;
+}
+/** Minutes between two 'YYYY-MM-DDTHH:MM' times. */
+export const minutesBetween = (a: string, b: string) => (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 60_000;
+/** A send left pending this long (the server restarted while retrying) can be sent again by hand. */
+export const STALE_MIN = 10;
+
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** 'YYYY-MM-DDTHH:MM' -> "Nov 27, 2026, 10:05 AM" (the app's times are Pacific). */
 export function fmtPT(at: string): string {
@@ -143,3 +153,12 @@ export const HANDOFF_ST: Record<HandoffSt, { n: string; tone: string }> = {
   skipped: { n: 'Already in monday', tone: 'violet' },
   error: { n: 'Not sent', tone: 'red' },
 };
+
+/** Every hand-off kept on the people: the slot (contact key for that property), its property and its state. */
+export function allHandoffs(cts: Contact[]): { c: Contact; ct: string; prop: string; h: Handoff }[] {
+  const out: { c: Contact; ct: string; prop: string; h: Handoff }[] = [];
+  for (const c of cts) if (!c.base && c.handoff) for (const [prop, h] of Object.entries(c.handoff)) out.push({ c, ct: prop === c.prop ? c.k : `${c.k}@${prop}`, prop, h });
+  return out;
+}
+/** The manager can send it again: it failed, or it was left pending too long. */
+export const canRetry = (h: Handoff, now = nowPT()) => !hasDeal(h) && (h.st === 'error' || (h.st === 'pending' && minutesBetween(h.at, now) >= STALE_MIN));

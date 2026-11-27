@@ -1,6 +1,6 @@
 import 'server-only';
 /* Hand-off of a lead to sales, on the server: POST to the n8n workflow that creates the deal in
- * monday (integrations/n8n/lead-handoff.json), and the state of the send kept on the
+ * monday (integrations/n8n/lead-handoff.json), with retries, and the state of the send kept on the
  * contact (lib/domain/handoff.ts). It runs after the response (next/server `after`), so the rep's
  * save never waits for n8n and is kept even when n8n fails.
  *
@@ -8,25 +8,20 @@ import 'server-only';
  *   N8N_LEAD_WEBHOOK_URL     the workflow's Production URL
  *   N8N_LEAD_WEBHOOK_SECRET  shared secret, sent in the X-Webhook-Secret header
  *   APP_URL                  the app's public URL for the contact link (default: the request's origin)
- */
+ *   HANDOFF_RETRY_MS         wait before the first retry (default 30 s; then twice as long each time) */
 import type { Db } from 'mongodb';
-import { handoffFromReply, hasDeal, type Handoff, type LeadPayload } from '@/lib/domain';
+import { RETRIES, handoffFromReply, hasDeal, nowPT, retryDelays, type Handoff, type LeadPayload } from '@/lib/domain';
 import { locked } from './server-state';
 
 export type HandoffJob = { person: string; prop: string; payload: LeadPayload };
-type Opts = { url: string; secret: string; timeoutMs: number };
+type Opts = { url: string; secret: string; baseMs: number; timeoutMs: number };
 
 const opts = (): Opts => ({
   url: process.env.N8N_LEAD_WEBHOOK_URL?.trim() || '',
   secret: process.env.N8N_LEAD_WEBHOOK_SECRET?.trim() || '',
+  baseMs: Math.max(0, Number(process.env.HANDOFF_RETRY_MS ?? 30_000) || 0),
   timeoutMs: 20_000,
 });
-
-/** 'YYYY-MM-DDTHH:MM', Pacific time. */
-export function nowPT(d = new Date()) {
-  const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
-  return `${f.year}-${f.month}-${f.day}T${f.hour}:${f.minute}`;
-}
 
 /** The app's public URL: APP_URL, or the origin the request came through (nginx sets the forwarded headers). */
 export function appUrlOf(req: Request) {
@@ -75,18 +70,33 @@ async function attempt(o: Opts, payload: LeadPayload): Promise<ReturnType<typeof
   }
 }
 
-/** Sends the lead to n8n once. A contact that already has a deal for this property is never sent again. */
+const inflight = new Set<string>();
+export const isSending = (person: string, prop: string) => inflight.has(`${person}:${prop}`);
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/** Sends the lead to n8n: the first try and up to 3 retries, each waiting longer. A contact that
+ * already has a deal for this property is never sent again. */
 export async function deliver(db: Db, job: HandoffJob, o: Opts = opts()): Promise<Handoff | null> {
+  const key = `${job.person}:${job.prop}`;
+  if (inflight.has(key)) return null;
+  inflight.add(key);
   try {
     if (!o.url) return await record(db, job, { st: 'error', err: 'N8N_LEAD_WEBHOOK_URL is not set on the server', tries: 0 });
-    const cur = await current(db, job);
-    if (hasDeal(cur)) return cur;
-    const r = await attempt(o, job.payload);
-    if (!('err' in r)) return await record(db, job, { st: r.st, deal: r.deal, mc: r.mc, err: null, tries: 1 });
-    console.error(`lead hand-off ${job.person}:${job.prop} failed: ${r.err}`);
-    return await record(db, job, { st: 'error', err: r.err, tries: 1 });
+    const delays = retryDelays(o.baseMs);
+    for (let i = 0; ; i++) {
+      const cur = await current(db, job);
+      if (hasDeal(cur)) return cur;
+      const r = await attempt(o, job.payload);
+      if (!('err' in r)) return await record(db, job, { st: r.st, deal: r.deal, mc: r.mc, err: null, tries: i + 1 });
+      if (i >= RETRIES) {
+        console.error(`lead hand-off ${key} failed after ${i + 1} attempts: ${r.err}`);
+        return await record(db, job, { st: 'error', err: r.err, tries: i + 1 });
+      }
+      await record(db, job, { st: 'pending', err: r.err, tries: i + 1 });
+      await sleep(delays[i]);
+    }
   } catch (e) {
-    console.error(`lead hand-off ${job.person}:${job.prop} failed`, e);
+    console.error(`lead hand-off ${key} failed`, e);
     return await record(db, job, { st: 'error', err: 'The app could not save the result of the send' }).catch(() => null);
-  }
+  } finally { inflight.delete(key); }
 }

@@ -3,8 +3,8 @@ import 'server-only';
  * and the manager's Reassign. Each one is checked against the database (the contact must be in that
  * rep's list today) and runs in the same lock as the allocation (lib/db/server-state.ts). */
 import type { Db } from 'mongodb';
-import { C, CALLS, DAY, OUT, P, PEO, endDay, handoffOf, hasDeal, leadPayload, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
-import { nowPT, type HandoffJob } from './handoff';
+import { C, CALLS, DAY, LEADS, OUT, P, PEO, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
+import { isSending, type HandoffJob } from './handoff';
 import { HttpError, withState } from './server-state';
 
 /** ph: index of the number the rep dialed (a Wrong Number marks that one); by default the next valid one. */
@@ -52,6 +52,21 @@ function queueHandoff(c: Contact, rep: PersonKey, out: string, at: string, appUr
   setHandoff(c, { st: 'pending', at: nowPT(), deal: null, tries: 0, err: null, lead, rep, out });
   return { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead, appUrl }) };
 }
+
+/** Send a hand-off again (the Outreach Manager, from monday sync): one that failed, or one left
+ * pending (for example, the server restarted while it was retrying). */
+export const retryHandoff = (db: Db, now: string, ct: string, appUrl = '') => withState(db, now, () => {
+  const c = C(ct);
+  if (!c) throw new HttpError(404, 'Contact not found');
+  const h = handoffOf(c);
+  if (!h) throw new HttpError(404, 'This contact was not handed off to sales');
+  if (hasDeal(h)) throw new HttpError(409, 'This contact already has a deal in monday');
+  if (isSending(personOf(c).k, c.prop)) throw new HttpError(409, 'It is being sent right now');
+  const rep = (h.rep ?? c.rep ?? 'off') as PersonKey, out = h.out ?? c.out ?? '';
+  const at = LEADS.find(l => l.k === h.lead)?.at ?? c.lastAt ?? now;
+  setHandoff(c, { ...h, st: 'pending', at: nowPT(), err: null, tries: 0 });
+  return { ok: true as const, handoff: { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead: h.lead ?? null, appUrl }) } };
+});
 
 /** End Workday: what was not called goes back to the pool. */
 export const endWorkday = (db: Db, now: string, rep: RepKey) => withState(db, now, () => ({ ok: true, n: endDay(rep) }));

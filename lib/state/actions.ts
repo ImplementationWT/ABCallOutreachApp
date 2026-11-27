@@ -33,7 +33,7 @@ export const registerDate = (k: string, fn: (v: string) => void) => { DK[k] = fn
 const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
-  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage',
+  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', handoffretry: 'mgr.manage',
   reopen: 'prp.edit', started: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
@@ -218,6 +218,10 @@ IN.cfg = (v, k) => {
 A.cfgset = v => { const [k, val] = v.split('|'); CFG[k] = val === 'true' ? true : val === 'false' ? false : val; toast('Rule saved. The next allocation uses it'); };
 /* Reactivate a contact on hold (its rep or an administrator; the server checks it). */
 A.reactivate = v => { void serverAct({ action: 'reactivate', ct: v }, () => toast('Contact reactivated: back in the pool')); return false; };
+/* monday sync: send a lead to sales again (the server sends it to n8n after answering), and reload
+ * to see how the sends are going. */
+A.handoffretry = v => { void serverAct({ action: 'handoff', ct: v }, () => toast('Sending to monday again')); return false; };
+A.syncreload = () => { void loadState(true).then(() => bump()); return false; };
 
 const reportDayOf = () => (S.f.repd as string) || pacificDay();
 /* Reports: the day shown, moved one day with ‹ ›, back to today in Pacific time. */
