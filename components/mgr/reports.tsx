@@ -116,7 +116,12 @@ function TeamTrend({ series, day }: { series: { day: string; m: ReportMetrics }[
   const last = series.length - 1;
   const pick = (cx: number) => Math.max(0, Math.min(last, Math.round(((cx - L) / iw) * last)));
   const ends = LINES.map(([k, l]) => ({ k, l, y: y(series[last].m[k] as number) }));
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14; // labels never overlap
+  // End labels never overlap and never leave the chart: spread them down, then pull the group up if
+  // the last one would fall below the baseline (all lines at 0 at the start of a day)
+  ends.sort((p, q) => p.y - q.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  const over = ends[ends.length - 1].y - (T + ih);
+  if (over > 0) for (const e of ends) e.y -= over;
   const tip: Tip = hi == null ? null : { x: x(hi), y: T, title: fmtWD(series[hi].day), rows: [...LINES.map(([k, l, c]) => ({ key: c, v: val(series[hi].m, k), l })), { v: val(series[hi].m, 'convos'), l: 'Conversations' }, { v: val(series[hi].m, 'd2c'), l: 'Dial to Connect' }] };
   return <div className="card vcard" data-chart="team-trend"><h3><Icon n="chart" s={16} />Team, 14 days to {fmtS(day)}</h3><Legend items={LINES.map(([, l, c]) => [l, c])} line />
     <div className="vbox" ref={ref} onPointerLeave={() => setHi(null)}>

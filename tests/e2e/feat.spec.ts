@@ -392,3 +392,17 @@ test.describe('7. Layout', () => {
     }
   });
 });
+
+test.describe('8. Trend chart labels', () => {
+  test('on a day with no calls the end labels stay inside the chart and do not overlap', async ({ browser }) => {
+    const p = await page(browser, 'admin', '/mgr/reports');
+    // 40 days back: no calls in the seed that far, so the three lines end at 0
+    for (let i = 0; i < 40; i++) await p.click('[data-act=repnav][data-v="-1"]');
+    const box = (await p.locator('[data-chart=team-trend] svg[role=img]').boundingBox())!;
+    const labels = await p.locator('[data-chart=team-trend] text.vend').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, text: e.textContent }; }));
+    expect(labels.map(l => l.text)).toEqual(['0 calls', '0 connects', '0 leads']);
+    for (const l of labels) { expect(l.top).toBeGreaterThanOrEqual(box.y - 1); expect(l.bottom).toBeLessThanOrEqual(box.y + box.height + 1); }
+    const sorted = [...labels].sort((a, b) => a.top - b.top);
+    for (let i = 1; i < sorted.length; i++) expect(sorted[i].top).toBeGreaterThanOrEqual(sorted[i - 1].bottom - 1);
+  });
+});
