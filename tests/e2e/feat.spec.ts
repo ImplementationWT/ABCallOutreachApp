@@ -280,11 +280,12 @@ test.describe('4. Metrics', () => {
 });
 
 test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
-  test('the sidebar: Reports, Contact pool, Hand-offs, Campaign Management, Global Assignment Rules, Users; nothing removed is left', async ({ browser }) => {
+  test('the sidebar: Reports, Contact pool, Hand-offs, Campaign Management, Global Assignment Rules, monday sync, Users; nothing removed is left', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/reports');
     const nav = (await a.locator('.sb button.nav').allTextContents()).map(t => t.trim());
-    expect(nav.filter(t => !/^Hand-offs/.test(t))).toEqual(['Reports', 'Contact pool', 'Campaign Management', 'Global Assignment Rules', 'Users']);
-    for (const gone of ['The day by rep', 'How it works', 'Performance', 'Daily emails', 'monday sync', 'Call outcomes']) expect(nav, gone).not.toContain(gone);
+    // monday sync came back with the lead hand-off (feat/lead-handoff): the log of the sends to monday
+    expect(nav.filter(t => !/^Hand-offs/.test(t)).map(t => t.replace(/\d+$/, ''))).toEqual(['Reports', 'Contact pool', 'Campaign Management', 'Global Assignment Rules', 'monday sync', 'Users']);
+    for (const gone of ['The day by rep', 'How it works', 'Performance', 'Daily emails', 'Call outcomes']) expect(nav, gone).not.toContain(gone);
     await a.locator('#appsel').click();
     await expect(a.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   });
@@ -306,7 +307,9 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
   test('the removed pages: old links open Reports; Data and How it works are gone', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/perf');
     await expect(a.locator('.op-h h1')).toHaveText('Reports');
-    for (const p of ['/mgr/mail', '/mgr/sync', '/mgr/live']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1'), p).toHaveText('Reports'); }
+    // monday sync is a page again (feat/lead-handoff): the log of the leads sent to monday
+    await a.goto('/mgr/sync'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('monday sync');
+    for (const p of ['/mgr/mail', '/mgr/live']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1'), p).toHaveText('Reports'); }
     for (const p of ['/rep/today', '/prp/props']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.sb'), p).not.toContainText('How it works'); }
     expect((await a.goto('/data'))!.status()).toBe(404);
   });

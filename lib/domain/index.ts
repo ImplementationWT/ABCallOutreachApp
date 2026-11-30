@@ -14,3 +14,4 @@ export * from './engine';
 export * from './metrics';
 export * from './phone';
 export * from './report';
+export * from './handoff';

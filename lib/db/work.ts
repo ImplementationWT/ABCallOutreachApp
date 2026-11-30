@@ -3,7 +3,8 @@ import 'server-only';
  * and the manager's Reassign. Each one is checked against the database (the contact must be in that
  * rep's list today) and runs in the same lock as the allocation (lib/db/server-state.ts). */
 import type { Db } from 'mongodb';
-import { C, CALLS, DAY, OUT, PEO, endDay, onHold, reactivate, reassignOpen, saveOutcome, syncLog, type RepKey } from '@/lib/domain';
+import { C, CALLS, DAY, LEADS, OUT, P, PEO, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
+import { isSending, type HandoffJob } from './handoff';
 import { HttpError, withState } from './server-state';
 
 /** ph: index of the number the rep dialed (a Wrong Number marks that one); by default the next valid one. */
@@ -14,7 +15,7 @@ const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
  * contact is in the rep's list; the result is an active outcome of the catalog; the follow-up date
  * and time when the outcome needs one, and never in the past; the dialed number is not one marked
  * wrong; and the same save (same key) is not written twice (a double click or a retry answers with the first one). */
-export const saveResult = (db: Db, now: string, rep: RepKey, x: SaveInput) => withState(db, now, () => {
+export const saveResult = (db: Db, now: string, rep: RepKey, x: SaveInput, appUrl = '') => withState(db, now, (): { ok: true; call: number; dup?: true; handoff?: HandoffJob } => {
   const c = C(x.ct);
   if (!c) throw new HttpError(404, 'Contact not found');
   if (!DAY[rep].list.includes(c.k)) throw new HttpError(403, 'This contact is not in your list today');
@@ -38,7 +39,33 @@ export const saveResult = (db: Db, now: string, rep: RepKey, x: SaveInput) => wi
   const call = CALLS[CALLS.length - 1];
   call.fx = fx;
   if (x.key) call.key = x.key.slice(0, 64);
-  return { ok: true, call: call.id };
+  // An outcome that creates a lead goes to sales (a deal in monday, through n8n), after the response
+  const handoff = d.lead ? queueHandoff(c, rep, x.out, now, appUrl) : null;
+  return { ok: true, call: call.id, ...(handoff ? { handoff } : {}) };
+});
+
+/** Marks the hand-off of a new lead as pending and returns what to send, or null when this contact
+ * already has a deal for this property (never sent twice). */
+function queueHandoff(c: Contact, rep: PersonKey, out: string, at: string, appUrl: string): HandoffJob | null {
+  if (hasDeal(handoffOf(c))) return null;
+  const lead = P(c.prop).lead ?? null;
+  setHandoff(c, { st: 'pending', at: nowPT(), deal: null, tries: 0, err: null, lead, rep, out });
+  return { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead, appUrl }) };
+}
+
+/** Send a hand-off again (the Outreach Manager, from monday sync): one that failed, or one left
+ * pending (for example, the server restarted while it was retrying). */
+export const retryHandoff = (db: Db, now: string, ct: string, appUrl = '') => withState(db, now, () => {
+  const c = C(ct);
+  if (!c) throw new HttpError(404, 'Contact not found');
+  const h = handoffOf(c);
+  if (!h) throw new HttpError(404, 'This contact was not handed off to sales');
+  if (hasDeal(h)) throw new HttpError(409, 'This contact already has a deal in monday');
+  if (isSending(personOf(c).k, c.prop)) throw new HttpError(409, 'It is being sent right now');
+  const rep = (h.rep ?? c.rep ?? 'off') as PersonKey, out = h.out ?? c.out ?? '';
+  const at = LEADS.find(l => l.k === h.lead)?.at ?? c.lastAt ?? now;
+  setHandoff(c, { ...h, st: 'pending', at: nowPT(), err: null, tries: 0 });
+  return { ok: true as const, handoff: { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead: h.lead ?? null, appUrl }) } };
 });
 
 /** End Workday: what was not called goes back to the pool. */

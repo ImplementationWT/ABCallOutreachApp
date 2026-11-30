@@ -6,6 +6,7 @@
 import { AUDS, type AudKey } from './catalogs';
 import { T0, addDays, iso, p2, getClock, isoT } from './dates';
 import type { PersonKey, RepKey } from './people';
+import type { Handoff } from './handoff';
 import { pick, rint } from './seed';
 
 export type PhoneSt = 'untested' | 'ok' | 'bad';
@@ -41,6 +42,8 @@ export type Contact = {
   base?: string; props?: string[];
   ownerKey?: string; firstName?: string | null; lastName?: string | null; emails?: string[];
   mailAddr?: string | null; mailCity?: string | null; mailState?: string | null; mailZip?: string | null;
+  /** Hand-off to sales (a deal in monday through n8n), by property: kept on the person (handoff.ts). */
+  handoff?: Record<string, Handoff>;
 };
 /** The outreach state a slot keeps for its own property (the rest of the contact is the person). */
 export const SLOT_KEYS = ['out', 'lastAt', 'nextAt', 'att', 'rep', 'stop', 'note', 'fuAt', 'react'] as const;

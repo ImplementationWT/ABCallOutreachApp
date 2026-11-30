@@ -7,6 +7,9 @@ import { createSession, ensureAuth } from '../../lib/db/auth-core';
 import { seedDatabase } from '../../lib/db/seed';
 
 export const E2E_DB = 'calloutreach_e2e';
+/** The simulated n8n of the lead hand-off (handoff.spec.ts) and its shared secret. */
+export const N8N_PORT = 3291;
+export const N8N_SECRET = 'e2e-secret';
 export const ARTIFACT_DAY = new Date(2026, 10, 2, 8, 20);
 export async function withDb<T>(fn: (db: Db) => Promise<T>) {
   const client = new MongoClient(process.env.MONGODB_URI!, { appName: 'calloutreach-e2e' });

@@ -13,6 +13,7 @@
     "db:users": "tsx --env-file=.env.local scripts/db-users.mts",
     "db:backup": "tsx --env-file=.env.local scripts/db-backup.mts",
     "db:restore": "tsx --env-file=.env.local scripts/db-restore.mts",
+    "handoff:payload": "tsx --env-file=.env.local scripts/handoff-payload.mts",
     "db:import-properties": "tsx --env-file=.env.local scripts/import-properties.mts",
     "db:migrate": "tsx --env-file=.env.local scripts/db-migrate.mts"
   },
