@@ -1,6 +1,6 @@
 /* feat/lead-handoff, end to end on calloutreach_e2e with a simulated n8n (no monday): UI -> API ->
  * MongoDB -> POST to n8n. A lead is sent with its data; other outcomes are not; the rep's save never
- * waits for n8n and is kept when it fails; the retries; the log in monday sync with Retry; never twice. */
+ * waits for n8n and is kept when it fails; the retries; the monday column of Hand-offs to sales with Retry; never twice. */
 import { createServer, type Server } from 'node:http';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
@@ -97,7 +97,7 @@ test('other outcomes are not sent', async ({ playwright }) => {
   expect(await handoff(b.ct, b.prop)).toBeNull();
 });
 
-test('n8n failing: the save is kept, 3 retries, then the error is in monday sync with Retry', async ({ playwright, page }) => {
+test('n8n failing: the save is kept, 3 retries, then the error is in Hand-offs to sales with Retry', async ({ playwright, page }) => {
   const [, , c] = await mayaOpen();
   const maya = await api(playwright, 'maya');
   n8n.replies = Array.from({ length: 4 }, () => ({ code: 500, body: { status: 'error', step: 'monday: create deal', message: 'Column not found' } }));
@@ -110,11 +110,11 @@ test('n8n failing: the save is kept, 3 retries, then the error is in monday sync
   // A rep cannot send it again
   expect((await maya.post('/api/work', { data: { action: 'handoff', rep: 'may', ct: c.ct, now: NOW } })).status()).toBe(403);
 
-  // The manager sees it in monday sync and sends it again
+  // The manager sees it in Hand-offs to sales (monday sync was folded into it) and sends it again
   await fixClock(page);
-  await page.goto('/mgr/sync');
+  await page.goto('/mgr/leads');
   await page.waitForLoadState('networkidle');
-  await expect(page.locator('.sb')).toContainText('monday sync');
+  await expect(page.locator('[data-handoff-alert]')).toContainText('not in monday yet');
   const row = page.locator(`[data-handoff="${c.ct}"]`);
   await expect(row).toHaveAttribute('data-st', 'error');
   await expect(row.locator('[data-handoff-err]')).toHaveText('n8n failed at monday: create deal: Column not found');
@@ -128,11 +128,11 @@ test('n8n failing: the save is kept, 3 retries, then the error is in monday sync
   await expect(row).toHaveAttribute('data-st', 'sent');
   await expect(row).toContainText('Deal created');
   await expect(row.locator('button', { hasText: 'Retry' })).toHaveCount(0);
+  await expect(row.locator('[data-lead-monday="sent"]')).toContainText(/Deal created\s*Deal \d+/);
 
-  // Hand-offs to sales shows where each lead is in monday
-  await page.goto('/mgr/leads');
-  await page.waitForLoadState('networkidle');
-  await expect(page.locator('[data-lead-monday="sent"]').first()).toContainText(/Deal created, deal \d+/);
+  // The old monday sync link lands on Hand-offs to sales
+  await page.goto('/mgr/sync');
+  await expect(page).toHaveURL(/\/mgr\/leads$/);
 });
 
 test('never twice: a contact with a deal is not sent again, by a save or by Retry', async ({ playwright }) => {

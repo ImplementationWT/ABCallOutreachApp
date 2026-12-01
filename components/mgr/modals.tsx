@@ -1,17 +1,21 @@
 'use client';
-/* MODALS of the Outreach Manager (artifact/app.html): replist, reassign, newcamp; endcamp (permanent campaigns). */
+/* MODALS of the Outreach Manager (artifact/app.html): replist, reassign, newcamp; endcamp (permanent campaigns);
+ * ctedit, a contact's modal (components/prp/contact.tsx). */
 import type React from 'react';
 import { AUDK, AUDS, CALLS, CAMPS, DAY, P, PEO, PRANK, PRI, REPS, campName, first, listOf, openOf, ownerOf, priOf, type AudKey, type Contact, type RepKey } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import type { Modal } from '@/lib/state/store';
 import { OutPill, Pill, PrTag, paged } from '@/components/ui';
 import { AccountPanel } from '@/components/auth/AccountPanel';
+import { ctEditModal } from '@/components/prp/contact';
 
 export type ModalDef = { t: string; s?: string; wide?: boolean; body: React.ReactNode; foot?: React.ReactNode };
 
 export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   /* Not in the artifact: the signed-in user's account (change password, log out). */
   account: () => ({ t: 'Account', s: 'Your user for the Call Center', body: <AccountPanel /> }),
+  /* A contact, to see and edit (Properties → Contacts, or Edit on a property's contact card). */
+  ctedit: ctEditModal,
   replist: m => {
     const r = m.r as RepKey, l = listOf(r), pg = paged('replist', l);
     return {

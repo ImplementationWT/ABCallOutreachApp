@@ -9,7 +9,7 @@ import type React from 'react';
 import {
   C, CAMPS, CFG, DAY, OUT, P, isLeadOut, isNoOut, PROPS, PEO, REPS, T0, TODAY,
   campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
-  startDay, syncLog, D, addDays, iso, pacificDay, type RepKey,
+  startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, type CtPhone, type PhoneSt, type RepKey,
 } from '@/lib/domain';
 import { TOUR } from '@/lib/domain/tour';
 import { go, openProp } from './navigation';
@@ -34,7 +34,7 @@ const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
   newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', handoffretry: 'mgr.manage',
-  reopen: 'prp.edit', started: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
+  reopen: 'prp.edit', started: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
 export function dispatch(act: string, v?: string, el?: HTMLElement, e?: React.SyntheticEvent | Event) {
@@ -218,8 +218,8 @@ IN.cfg = (v, k) => {
 A.cfgset = v => { const [k, val] = v.split('|'); CFG[k] = val === 'true' ? true : val === 'false' ? false : val; toast('Rule saved. The next allocation uses it'); };
 /* Reactivate a contact on hold (its rep or an administrator; the server checks it). */
 A.reactivate = v => { void serverAct({ action: 'reactivate', ct: v }, () => toast('Contact reactivated: back in the pool')); return false; };
-/* monday sync: send a lead to sales again (the server sends it to n8n after answering), and reload
- * to see how the sends are going. */
+/* Hand-offs to sales: send a lead to monday again (the server sends it to n8n after answering), and
+ * reload to see how the sends are going. */
 A.handoffretry = v => { void serverAct({ action: 'handoff', ct: v }, () => toast('Sending to monday again')); return false; };
 A.syncreload = () => { void loadState(true).then(() => bump()); return false; };
 
@@ -229,11 +229,28 @@ A.repnav = v => { const d = addDays(reportDayOf(), Number(v)); const n = iso(d);
 A.repnow = () => { S.f.repd = ''; };
 
 /* ===== PROPERTIES ===== */
-A.prtab = v => { S.tab.prp = v; };
 A.go_mgr_leads = () => { go('mgr', 'leads'); };
 A.reopen = v => { ctsOf(v).forEach(c => { c.stop = null; if (isNoOut(c.out) && !isFinal(c)) c.nextAt = TODAY; }); syncLog('Fire Rebuild Properties', P(v).addr, 'Reopened for outreach by Andrew'); toast('Property reopened: its contacts are eligible again'); };
 A.started = v => { const p = P(v); p.started = 'Yes'; ctsOf(v).forEach(c => { if (!c.stop && !isFinal(c)) c.stop = { why: 'Construction started at the property', by: null }; }); syncLog('Fire Rebuild Properties', p.addr, 'Construction Started: Yes'); toast('Construction started: contacts removed from outreach'); };
-A.openct = v => { const c = C(v); openProp(c.prop, 'cts'); S.hl = v; };
+/* A contact opens in a modal to see it and edit the person: name, role, email and phones (shared by
+ * every property the owner has). Saved by the browser like the other edits (persist.ts); prp.edit. */
+A.openct = v => { const c = C(v); if (c) S.modal = ctModal(c); };
+A.ctopenprop = v => { S.modal = null; openProp(v); };
+IN.ct = (v, k) => {
+  const m = S.modal; if (m?.k !== 'ctedit') return;
+  if (k.startsWith('ph.')) { const p = (m.phones as CtPhone[]).find(x => x.id === Number(k.slice(3))); if (p) p.n = v; }
+  else m[k] = v;
+};
+A.ctrole = v => { if (S.modal?.k === 'ctedit') S.modal.role = v; };
+A.ctphst = v => { const [id, st] = v.split('|'); const p = (S.modal?.phones as CtPhone[] | undefined)?.find(x => x.id === Number(id)); if (p) p.st = st as PhoneSt; };
+A.ctphadd = () => { const m = S.modal; if (m?.k === 'ctedit') m.phones.push({ id: m.seq++, n: '', st: 'untested' }); };
+A.ctphdel = v => { const m = S.modal; if (m?.k === 'ctedit') m.phones = (m.phones as CtPhone[]).filter(x => x.id !== Number(v)); };
+A.ctsave = () => {
+  const m = S.modal; if (m?.k !== 'ctedit') return;
+  const r = applyContactEdit(m.ct, { fn: m.fn, ln: m.ln, role: m.role, other: m.other, email: m.email, phones: m.phones });
+  if (typeof r === 'string') { toast(r); return; }
+  S.modal = null; toast(`${r.n} saved`);
+};
 
 /* ===== DATA ===== */
 
@@ -256,7 +273,7 @@ export const TOUR_GO: (() => void)[] = [
   () => { /* "What phase 2 adds": Calling and AI is locked, the step is told from where the presenter is */ },
 ];
 export const TOUR_MAS: [string, () => void][] = [
-  ['Contact pool: why each contact is or is not in today’s lists', () => { S.f.pool = 'all'; go('mgr', 'pool'); }],
+  ['Contacts: why each contact is or is not in today’s lists', () => { S.f.ctf = 'all'; go('prp', 'cts'); }],
   ['Reassign what a rep has not called', () => { go('mgr', 'reports'); A.reassign('dan'); }],
   ['905 Arbolada Way: the property record with its three contacts', () => { openProp(PROPS.find(p => p.addr === '905 Arbolada Way')!.k, 'cts'); }],
   ['New campaign', () => { go('mgr', 'camp'); A.newcamp(''); }],

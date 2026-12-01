@@ -30,7 +30,7 @@ APP_URL=https://outreach.arzumanbrothers.com
 
 Después reinicia el contenedor: `cd ~/outreach && docker-compose up -d`.
 
-Mientras `N8N_LEAD_WEBHOOK_URL` no esté configurada, cada lead queda como "Not sent" en monday sync y se puede enviar con Retry cuando ya esté.
+Mientras `N8N_LEAD_WEBHOOK_URL` no esté configurada, cada lead queda como "Not sent" en Hand-offs to sales y se puede enviar con Retry cuando ya esté.
 
 ## 3. Probar con dry_run
 
@@ -59,10 +59,10 @@ Con `dry_run: true`, el workflow hace las búsquedas en monday pero no crea ni c
 
 ## 4. Dónde ver los envíos
 
-En **Outreach Manager → monday sync** aparece cada lead enviado con su estado: Sending, Deal created, Already in monday o Not sent.
+En **Outreach Manager → Hand-offs to sales**, la columna monday muestra el estado de cada lead: Sending, Deal created, Already in monday o Not sent, con el número del deal o el error.
 
-- Los que fallaron después de los 3 reintentos salen primero, con el error y un botón **Retry**.
+- Los que fallaron después de los 3 reintentos tienen un botón **Retry**, y arriba de la tabla aparece un aviso con cuántos faltan.
 - También tienen Retry los que se quedaron pendientes más de 10 minutos, por ejemplo si el servidor se reinició a mitad de un reintento.
-- En **Hand-offs to sales**, cada lead muestra su estado en monday.
+- La página monday sync se quitó el 2026-12-01; su enlace lleva a Hand-offs to sales.
 
 En n8n, **Executions** guarda cada ejecución con los datos de cada paso.

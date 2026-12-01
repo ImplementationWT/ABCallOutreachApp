@@ -2,10 +2,10 @@
  * the permissions, and the permissions themselves can be adjusted one by one. */
 export const PERMS = [
   ['rep.workspace', 'Rep Workspace', 'Their own call list (or any rep’s, with Outreach Manager)'],
-  ['mgr.view', 'Outreach Manager: see', 'The day by rep, pool, hand-offs, performance, emails, sync; open a rep’s view'],
+  ['mgr.view', 'Outreach Manager: see', 'Reports, hand-offs to sales and their sends to monday, campaigns and rules; open a rep’s view'],
   ['mgr.manage', 'Outreach Manager: change', 'Campaigns, assignment rules, the call outcome catalog, reassigning and reactivating contacts, and Reports'],
   ['prp.view', 'Properties: see', 'Properties, contacts and their history'],
-  ['prp.edit', 'Properties: change', 'Reopen a property, mark construction started, data loads'],
+  ['prp.edit', 'Properties: change', 'Edit contacts, reopen a property, mark construction started, data loads'],
   ['p2.view', 'Calling and AI', 'The phase 2 screens (locked for everyone for now)'],
   // Retired with the Data app: kept so stored users stay valid, never shown or checked
   ['data.view', 'Data (retired)', 'Retired: the Data app was removed'],

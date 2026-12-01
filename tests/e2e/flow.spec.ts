@@ -54,8 +54,9 @@ async function walk(page: Page, who: string) {
   await page.locator('#cfg-maxAtt').fill('5');
   await page.locator('#cfg-maxAtt').blur();
   await note('max attempts', toastText(page));
-  await btn(page, 'Contact pool', '.sb').click(); await idle(page);
-  await note('pool', page.locator('.stats').textContent());
+  // Contact pool was removed from the Outreach Manager: its filters are in Properties → Contacts
+  if (art) { await btn(page, 'Contact pool', '.sb').click(); await idle(page); await note('pool', page.locator('.stats').textContent()); }
+  else await note('pool', 'removed');
   await btn(page, 'Hand-offs to sales', '.sb').click(); await idle(page);
   await note('leads', page.locator('.rows').textContent());
   // monday sync was removed from the app
@@ -67,8 +68,9 @@ async function walk(page: Page, who: string) {
   await page.locator('.row', { hasText: '905 Arbolada Way' }).first().click(); await idle(page);
   await settle(page);
   await note('record', page.locator('.op').textContent());
-  await btn(page, 'Call history').click(); await idle(page);
-  await note('history', page.locator('.op .card').textContent());
+  // The app's record is one screen (no tabs): the call history is next to the contacts
+  if (art) { await btn(page, 'Call history').click(); await idle(page); await note('history', page.locator('.op .card').textContent()); }
+  else await note('history', page.locator('[data-prp-sec=hist] .card').textContent());
 
   // Walkthrough, start to end
   await userMenu(page, 'tour');
@@ -121,8 +123,16 @@ test('artifact and app walk the same', async ({ browser }) => {
     // Performance, Daily emails and monday sync were removed: the rules step points to Reports
     'tour 7:': app => { expect(app).toContain(bare('Global Assignment Rules: allocation size')); expect(app).toContain(bare('Reports: Calls Made, Connects and New Leads')); expect(app).not.toContain(bare('Daily emails')); },
     'sync:': app => expect(app).toBe(bare('sync: removed')),
+    'pool:': app => expect(app).toBe(bare('pool: removed')),
+    // One screen: property data, then the contacts and the call history side by side; no monday tab
+    'record:': (app, art) => {
+      for (const t of ['905 Arbolada Way', 'Property data', 'Contacts', 'Call history', 'Michael Brandt', 'Karen Brandt', 'Tom Brandt']) { expect(app, t).toContain(bare(t)); }
+      expect(art).toContain(bare('905 Arbolada Way'));
+      expect(app).not.toContain(bare('Fire Rebuild Properties'));
+    },
     // feat/lead-handoff: each outbound lead shows where it is in monday instead of "In AB Leads (monday)"
-    'leads:': (app, art) => expect(app.replace(/(Outbound,[A-Za-z]+)(Notsenttomonday|Notsent|Sending|Dealcreated,deal\d+|Alreadyinmonday,deal\d+)/g, '$1InABLeads(monday)')).toBe(sprint18(art)),
+    // and, with monday sync folded in, a monday column: the same leads, in the same order
+    'leads:': (app, art) => { expect(app).toContain('monday'); expect(app.match(/L-\d+/g)).toEqual(art.match(/L-\d+/g)); },
   };
   for (let i = 0; i < a.length; i++) {
     const own = Object.keys(OWN).find(k => a[i].startsWith(k));
