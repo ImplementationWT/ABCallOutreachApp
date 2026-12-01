@@ -31,6 +31,7 @@
 .me b{display:block; font-size:13.5px; line-height:1.2}
 .me small{display:block; font-size:11.5px; color:var(--muted)}
 .main{flex:1; overflow-y:auto; min-height:0; background:var(--bg)}
-.view{animation:vin .25s var(--ease)}
+/* App: only the first view after the data loads fades in (components/shell/AppScreen.tsx); a page change does not */
+.view.enter{animation:vin .25s var(--ease)}
 @keyframes vin{from{opacity:0}}
 }

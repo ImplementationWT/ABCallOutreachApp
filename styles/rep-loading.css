@@ -1,4 +1,4 @@
-/* "Request more" loading state (components/rep/index.tsx). Not from the artifact. */
+/* "Request more" loading state (components/rep/index.tsx) and the first data load (AppScreen). Not from the artifact. */
 @layer components {
 .ld-spin{width:14px; height:14px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:ld-rot .7s linear infinite; flex:none}
 .btn[aria-busy="true"]{cursor:progress; opacity:.8}
@@ -8,7 +8,8 @@
 .ld-qi{pointer-events:none; cursor:default}
 .ld-av{width:34px; height:34px; border-radius:10px; flex:none}
 .ld-lines{display:grid; gap:7px; flex:1; min-width:0}
-.ld-det{display:grid; gap:8px}
+.ld-det{display:grid; gap:8px; align-content:start}
+.ld-sb{display:flex; flex-direction:column}
 @keyframes ld-rot{to{transform:rotate(360deg)}}
 @keyframes ld-shim{from{background-position:100% 0}to{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.ld-sk{animation:none}.ld-spin,.ld-ring{animation-duration:2s}}

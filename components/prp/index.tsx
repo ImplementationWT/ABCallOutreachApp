@@ -74,7 +74,6 @@ export function PrpRecord({ k }: { k: string }) {
     <div className="crumb"><button {...on('pg_prp', 'props')}>Properties</button><Icon n="chr" s={14} /><span>{p.addr || "No address"}</span></div>
     <div className="rh">
       <div><h1>{p.addr || "No address"}</h1><p>{AUDS[p.aud].city}</p><div className="pills"><StPill s={propStatus(p)} /><AudPill a={p.aud} /><PermitPill p={p} /><Pill t={'Construction started: ' + p.started} cls={p.started === 'Yes' ? 'red' : ''} /></div></div>
-      <div className="acts">{p.started === 'No' ? <button className="btn sec sm" {...on('started', p.k)}>Mark construction started</button> : null}</div>
     </div>
     {ns}
     <section className="card" data-prp-sec="info">
@@ -141,9 +140,12 @@ function PrpContacts() {
     <PageHeader t="Contacts" sub="Owners and other contacts of each property, and why each one is, or is not, in today’s lists. Click a contact to see it and edit it." />
     <div className="toolbar">
       <div className="search"><Icon n="search" s={15} /><input id="srcts" placeholder="Search name, address or phone" defaultValue={S.srch.cts || ''} {...inp('srch.cts')} /></div>
-      <select className="fld w-auto min-w-[240px]" id="ctfilter" aria-label="Filter contacts" value={f} onChange={e => dispatch('filt', `ctf|${e.currentTarget.value}`)}>
-        {CT_FILTERS.map(([k, l]) => <option key={k} value={k}>{l} ({cnt(k).toLocaleString('en-US')})</option>)}
-      </select>
+      <span className="selw">
+        <select id="ctfilter" aria-label="Filter contacts" value={f} onChange={e => dispatch('filt', `ctf|${e.currentTarget.value}`)}>
+          {CT_FILTERS.map(([k, l]) => <option key={k} value={k}>{l} ({cnt(k).toLocaleString('en-US')})</option>)}
+        </select>
+        <Icon n="chd" s={16} />
+      </span>
       <span className="sp" /><span className="sm muted">{rows.length.toLocaleString('en-US')} contact{rows.length === 1 ? '' : 's'}</span>
     </div>
     <div className="rows" data-cts>

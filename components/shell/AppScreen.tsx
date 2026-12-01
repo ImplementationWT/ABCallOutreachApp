@@ -3,7 +3,7 @@
  * Each route renders <AppScreen> with its params; the content itself comes from S, the same as in
  * the artifact, so an action that navigates shows its result before the URL push lands. */
 import type React from 'react';
-import { useId, useLayoutEffect } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import { applyRoute, routeOf, type Route } from '@/lib/state/navigation';
 import { loadState, useData } from '@/lib/state/persist';
 import { useMe } from '@/lib/state/auth';
@@ -64,10 +64,40 @@ export function AppScreen(props: Partial<Route>) {
   useEffect(() => { if (blocked) router.replace(home); }, [blocked, home, router]);
   if (isHidden) return null;
   if (blocked) return <section className="view" key="denied"><div className="op"><div className="empty">You do not have access to this section.</div></div></section>;
-  if (data.status !== 'ready' || !me) return <section className="view" key="data"><div className="op"><div className="empty">
-    {data.status === 'loading' ? 'Loading data from the database…' : <>Could not load the data: {data.error}. <button className="btn ghost sm" onClick={() => void loadState()}>Try again</button></>}
+  if (data.status === 'error') return <section className="view" key="data"><div className="op"><div className="empty">
+    Could not load the data: {data.error}. <button className="btn ghost sm" onClick={() => void loadState()}>Try again</button>
   </div></div></section>;
+  if (data.status !== 'ready' || !me) return <LoadingView />;
   const v = S.view;
   if (v === 'in') return null; // no section yet: / sends each user to their home
-  return <section className="view" key={v} id={'v-' + v}>{renderApp(v)}</section>;
+  return <ViewSection key={v} v={v} />;
+}
+
+/* The fade-in plays once, when the data first shows. Each page change mounts a new route (and so a new
+ * section) right after the action already drew the page: fading that one in made the whole screen
+ * blink, sidebar included, on every click. */
+let entered = false;
+function ViewSection({ v }: { v: AppKey }) {
+  const [enter] = useState(() => !entered);
+  useEffect(() => { entered = true; }, []);
+  return <section className={`view ${enter ? 'enter' : ''}`} id={'v-' + v}>{renderApp(v)}</section>;
+}
+
+/** While the data loads: the shape of the page (sidebar and a table), instead of a line of text. */
+function LoadingView() {
+  return <section className="view" role="status" aria-label="Loading data from the database" data-loading>
+    <div className={`oapp ${SIDEBAR}`} aria-hidden="true">
+      <aside className="sb ld-sb">
+        <span className="ld-sk h-[50px] rounded-[14px]" />
+        <span className="ld-sk w-[40%] mt-[14px]" />
+        {[70, 55, 80, 60].map((w, i) => <span key={i} className="ld-sk h-[16px] mt-[12px]" style={{ width: `${w}%` }} />)}
+      </aside>
+      <div className="op ld-det">
+        <span className="ld-sk h-[28px] w-[30%]" />
+        <span className="ld-sk w-[55%]" />
+        <span className="ld-sk h-[38px] w-[45%] mt-[10px]" />
+        <div className="card mt-[6px] grid gap-[16px]">{Array.from({ length: 7 }, (_, i) => <span key={i} className="ld-sk" style={{ width: `${92 - (i % 3) * 14}%` }} />)}</div>
+      </div>
+    </div>
+  </section>;
 }
