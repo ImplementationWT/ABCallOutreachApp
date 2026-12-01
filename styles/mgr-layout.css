@@ -17,3 +17,14 @@
 .ibtn.red{color:var(--r500); border-color:var(--r100, var(--line-2))}
 .ibtn.red:hover{background:var(--r50); border-color:var(--r500)}
 }
+
+/* A dropdown in a toolbar (Properties → Contacts filter): same height and border as the search box,
+ * with the app's chevron instead of the browser's arrow pressed against the edge. */
+@layer components {
+.selw{position:relative; display:inline-flex; align-items:center}
+.selw select{appearance:none; -webkit-appearance:none; height:36px; min-width:240px; padding:0 36px 0 12px; border-radius:12px; border:1.5px solid var(--line); background:var(--surface); color:var(--ink); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer}
+.selw select:hover{border-color:var(--line-2)}
+.selw select:focus{outline:none; border-color:var(--g400)}
+.selw select:focus-visible{box-shadow:0 0 0 3px var(--g50)}
+.selw svg{position:absolute; right:12px; color:var(--muted); pointer-events:none}
+}

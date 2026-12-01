@@ -5,7 +5,7 @@ export const PERMS = [
   ['mgr.view', 'Outreach Manager: see', 'Reports, hand-offs to sales and their sends to monday, campaigns and rules; open a rep’s view'],
   ['mgr.manage', 'Outreach Manager: change', 'Campaigns, assignment rules, the call outcome catalog, reassigning and reactivating contacts, and Reports'],
   ['prp.view', 'Properties: see', 'Properties, contacts and their history'],
-  ['prp.edit', 'Properties: change', 'Edit contacts, reopen a property, mark construction started, data loads'],
+  ['prp.edit', 'Properties: change', 'Edit contacts, reopen a property, data loads'],
   ['p2.view', 'Calling and AI', 'The phase 2 screens (locked for everyone for now)'],
   // Retired with the Data app: kept so stored users stay valid, never shown or checked
   ['data.view', 'Data (retired)', 'Retired: the Data app was removed'],

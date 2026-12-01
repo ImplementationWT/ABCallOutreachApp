@@ -45,8 +45,9 @@ async function walk(page: Page) {
   if (art) { await btn(page, 'monday', '.jtabs').click(); await idle(page); await note('monday tab', text('.op .card')); await btn(page, 'Property data', '.jtabs').click(); await idle(page); }
   else await note('monday tab', 'removed');
   await note('data tab', text('.op .grid4'));
-  await btn(page, 'Mark construction started').click(); await idle(page);
-  await note('started', toastText(page));
+  // "Mark construction started" was removed from the app's record. Not clicked in the artifact either:
+  // it takes the property's contacts out, which would change every later step
+  await note('started', 'removed');
 
   // Contacts search and highlight, status filter, reopen
   await btn(page, 'Contacts', '.sb').click(); await idle(page);
@@ -116,7 +117,7 @@ test('artifact and app agree on the remaining actions', async ({ browser }) => {
   // Sprint 18: the follow-up shows its time in the app ("on <day> at 10:00 AM")
   const same = (s: string) => s.startsWith('effects:') ? s.replace(/atT/g, '') : s;
   // Permanent campaigns (Andrew's round 1): the data model's Campaigns table has no date now
-  const camp = (s: string) => s.replace('Campaigns1row=campaignofaday.5rowsinthedemo.DateDateAudiencesDropdown', 'Campaigns1row=campaign(activeuntilpausedorended).5rowsinthedemo.NameTextStatusActive,Paused,EndedAudiencesDropdown').replace('+Newcampaignfortomorrow', '+Newcampaign').replace('+Dailyemails:therep’smorningcampaign', '').replace('+mondaysync:whatwaspushedtoday', '').replace('+Data:theprocessfromAtoZandwhereitruns', '').replace('+Contactpool:whyeach', '+Contacts:whyeach');
+  const camp = (s: string) => s.replace('Campaigns1row=campaignofaday.5rowsinthedemo.DateDateAudiencesDropdown', 'Campaigns1row=campaign(activeuntilpausedorended).5rowsinthedemo.NameTextStatusActive,Paused,EndedAudiencesDropdown').replace('+Newcampaignfortomorrow', '+Newcampaign').replace('+Dailyemails:therep’smorningcampaign', '').replace('+mondaysync:whatwaspushedtoday', '').replace('+Data:theprocessfromAtoZandwhereitruns', '').replace('+Contactpool:whyeach', '+Contacts:whyeach').replace(/^(record:.*)Markconstructionstarted$/, '$1');
   for (let i = 0; i < a.length; i++) { if (b[i].endsWith(': removed')) continue; expect(same(b[i]), `step ${i}`).toBe(camp(sprint18(a[i]))); }
 });
 

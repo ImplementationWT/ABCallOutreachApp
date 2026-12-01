@@ -34,7 +34,7 @@ const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
   newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', handoffretry: 'mgr.manage',
-  reopen: 'prp.edit', started: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
+  reopen: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
 export function dispatch(act: string, v?: string, el?: HTMLElement, e?: React.SyntheticEvent | Event) {
@@ -231,7 +231,6 @@ A.repnow = () => { S.f.repd = ''; };
 /* ===== PROPERTIES ===== */
 A.go_mgr_leads = () => { go('mgr', 'leads'); };
 A.reopen = v => { ctsOf(v).forEach(c => { c.stop = null; if (isNoOut(c.out) && !isFinal(c)) c.nextAt = TODAY; }); syncLog('Fire Rebuild Properties', P(v).addr, 'Reopened for outreach by Andrew'); toast('Property reopened: its contacts are eligible again'); };
-A.started = v => { const p = P(v); p.started = 'Yes'; ctsOf(v).forEach(c => { if (!c.stop && !isFinal(c)) c.stop = { why: 'Construction started at the property', by: null }; }); syncLog('Fire Rebuild Properties', p.addr, 'Construction Started: Yes'); toast('Construction started: contacts removed from outreach'); };
 /* A contact opens in a modal to see it and edit the person: name, role, email and phones (shared by
  * every property the owner has). Saved by the browser like the other edits (persist.ts); prp.edit. */
 A.openct = v => { const c = C(v); if (c) S.modal = ctModal(c); };
