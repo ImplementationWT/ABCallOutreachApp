@@ -15,3 +15,4 @@ export * from './metrics';
 export * from './phone';
 export * from './report';
 export * from './handoff';
+export * from './contact-edit';

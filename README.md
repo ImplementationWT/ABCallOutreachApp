@@ -137,9 +137,9 @@ compartido con n8n y las demás apps (`~/n8n-production`).
 | `/mgr/users` | Usuarios, roles y permisos (solo con el permiso Users) |
 | `/` | Lleva a cada usuario a su inicio: un rep a su lista, un manager a The day by rep |
 | `/rep/today` · `/rep/fu` · `/rep/calls` · `/rep/help` | Rep Workspace: My Outbound Dashboard, My follow-ups, My calls today, How it works |
-| `/mgr/live` · `pool` · `leads` · `camp` · `rules` · `perf` · `mail` · `sync` · `help` | Outreach Manager |
+| `/mgr/reports` · `leads` · `camp` · `rules` | Outreach Manager. `/mgr/pool` lleva a `/prp/cts` y `/mgr/sync` a `/mgr/leads` |
 | `/prp/props` · `/prp/cts` · `/prp/imp` · `/prp/help` | Properties |
-| `/prp/props/[id]` | Ficha de propiedad (`prpRecord`, con pestañas), p. ej. `/prp/props/P-1003` |
+| `/prp/props/[id]` | Ficha de propiedad en una sola pantalla: datos, y abajo contactos e historial de llamadas lado a lado. P. ej. `/prp/props/P-1003` |
 | `/p2/call` · `enrich` · `aud` · `prov` · `help` | Calling and AI (fase 2, con el banner de fase) |
 | `/data` | Data (`dbPage`): modos A to Z, Tables, Access by app, Where it runs |
 

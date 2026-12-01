@@ -1,11 +1,11 @@
 'use client';
-/* ===== OUTREACH MANAGER ===== (artifact/app.html): VIEWS.mgr side, mgrLive, mgrPool, mgrLeads,
- * mgrCamps, mgrRules, perfTable, mgrPerf, mgrMail, mgrSync. Modals are in ./modals.tsx. */
+/* ===== OUTREACH MANAGER ===== (artifact/app.html): VIEWS.mgr side, mgrLive, mgrLeads, mgrCamps,
+ * mgrRules. Modals are in ./modals.tsx. */
 import type React from 'react';
 import {
-  AUDK, AUDS, C, CALLS, CAMPS, CFG, CTS, DAY, LEADS,  P, PRANK, PRI, PROPS, TODAY,
-  CAMP_ST, HANDOFF_ST, allHandoffs, campName, canRetry, demoN, dupCheck, elig, first, fmtPT, fmtS, fmtT, fmtUS, fmtWD, handoffOf, nowPT, propStatus, relDay,
-  type AudKey, type HandoffSt, type Pri, type RepKey,
+  AUDK, AUDS, C, CALLS, CAMPS, CFG, DAY, LEADS, P, PRI, PROPS, TODAY,
+  CAMP_ST, HANDOFF_ST, campName, canRetry, demoN, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nowPT, propStatus,
+  type AudKey, type Pri, type RepKey,
 } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import { S, bump, toast } from '@/lib/state/store';
@@ -14,60 +14,34 @@ import { UsersPage } from './users';
 import { ReportsPage } from './reports';
 import type { SbItem } from '@/components/shell/Sidebar';
 import { Sidebar } from '@/components/shell/Sidebar';
-import { Avatar, Icon, KPI_GRID, Kv, OutPill, PageHeader, Pill, PrTag, StatFilter, paged } from '@/components/ui';
+import { Avatar, Icon, Kv, PageHeader, Pill, PrTag, paged } from '@/components/ui';
 
 export function MgrSide() {
-  return <Sidebar k="mgr" items={[['Today'], ['reports', 'Reports', 'chart'], ['pool', 'Contact pool', 'users'], ['leads', 'Hand-offs to sales', 'hand', LEADS.filter(l => l.fresh).length], ['Settings'], ['camp', 'Campaign Management', 'cal'], ['rules', 'Global Assignment Rules', 'gear'], ...(can('mgr.manage') ? [['sync', 'monday sync', 'refresh', allHandoffs(CTS).filter(x => canRetry(x.h)).length || undefined]] as SbItem[] : []), ...(can('users.manage') ? [['Admin'], ['users', 'Users', 'key']] as SbItem[] : [])]} />;
-}
-
-/* ----- Contact pool ----- */
-const POOLF: [string, string, string][] = [['pool', 'Eligible, not reserved', 'green'], ['res', 'Reserved today', 'blue'], ['due', 'Not due yet', ''], ['hold', 'On hold, no number', 'amber'], ['stop', 'Removed by the property', 'red'], ['closed', 'Closed', 'red'], ['dnc', 'Do Not Call or suppressed', 'red'], ['pipe', 'In AB sales pipeline', 'blue'], ['lead', 'Handed to sales', 'green'], ['max', 'On hold, max attempts', 'amber'], ['all', 'All contacts', '']];
-const POOL_COLS = 'grid-cols-[40px_minmax(0,1.2fr)_minmax(0,1fr)_150px_150px_minmax(0,1.3fr)]';
-function MgrPool() {
-  const E = CTS.map(c => [c, elig(c)] as const);
-  const cnt = (k: string) => k === 'all' ? E.length : E.filter(x => x[1].k === k).length;
-  const f = S.f.pool, q = (S.srch.pool || '').toLowerCase();
-  const rk = (p?: Pri) => p ? PRANK[p] : 9;
-  const rows = E.filter(([c, e]) => (f === 'all' || e.k === f) && (!q || (c.n + ' ' + P(c.prop).addr).toLowerCase().includes(q)))
-    .sort((a, b) => rk(a[1].pri) - rk(b[1].pri) || (a[0].nextAt || '').localeCompare(b[0].nextAt || ''));
-  const pg = paged('pool', rows);
-  return <>
-    <PageHeader t="Contact pool" sub="Every contact and why it is, or is not, in today’s lists. The rules run in this order: handed to sales, Do Not Call and suppression, already in AB’s pipeline, closed, removed by another contact, no valid phone, max attempts, not due yet." />
-    <div className={`stats ${KPI_GRID}`}>{POOLF.map(([k, l, cl]) => <StatFilter key={k} fk="pool" val={k} label={l} n={cnt(k)} cls={cl} />)}</div>
-    <div className="toolbar"><div className="search"><Icon n="search" s={15} /><input id="srpool" placeholder="Search name or address" defaultValue={S.srch.pool || ''} {...inp('srch.pool')} /></div><span className="sp" /><span className="sm muted">{rows.length} contacts</span></div>
-    <div className="rows">
-      <div className={`row head ${POOL_COLS}`}><span /><span>Contact</span><span>Property</span><span>Last result</span><span>Next eligible</span><span>Status</span></div>
-      {pg.rows.map(([c, e]) => {
-        const p = P(c.prop);
-        return <div key={c.k} className={`row ${POOL_COLS}`} {...on('openprop', p.k)}>
-          {e.pri ? <PrTag pr={e.pri} sm /> : <span />}
-          <div className="t"><b>{c.n}</b><small>{c.role === 'Other' ? c.other || 'Other' : c.role}, attempt {c.att}</small></div>
-          <div className="t"><b className="font-semibold">{p.addr || "No address"}</b><small>{AUDS[p.aud].s}, {p.permit === 'None' ? 'no permit' : p.permit}</small></div>
-          <div className="cell"><OutPill o={c.out} /><small>{c.lastAt ? fmtS(c.lastAt) + (c.rep ? ' by ' + first(c.rep) : '') : ''}</small></div>
-          <div className="cell">{c.nextAt ? <><b>{fmtWD(c.nextAt)}</b><small>{relDay(c.nextAt)}</small></> : <span className="muted">Any day</span>}</div>
-          <div className="cell"><Pill t={e.why.length > 46 ? e.why.slice(0, 44) + '...' : e.why} cls={e.tone} />{e.k === 'max' && can('mgr.manage') ? <button className="btn sec sm mt-[4px]" {...on('reactivate', c.k)}><Icon n="refresh" s={14} />Reactivate</button> : null}</div>
-        </div>;
-      })}
-    </div>
-    {pg.pager}
-  </>;
+  return <Sidebar k="mgr" items={[['Today'], ['reports', 'Reports', 'chart'], ['leads', 'Hand-offs to sales', 'hand', LEADS.filter(l => l.fresh).length], ['Settings'], ['camp', 'Campaign Management', 'cal'], ['rules', 'Global Assignment Rules', 'gear'], ...(can('users.manage') ? [['Admin'], ['users', 'Users', 'key']] as SbItem[] : [])]} />;
 }
 
 /* ----- Hand-offs to sales ----- */
-const LEAD_COLS = 'grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_150px_130px_minmax(0,1.4fr)]';
+/* Each lead also shows its send to monday (a deal in Design | Build, through n8n): a send that failed
+ * after its 3 retries, or was left pending, shows the error and, for mgr.manage, a Retry button. */
+const LEAD_COLS = 'grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_140px_minmax(0,1.1fr)_110px_minmax(0,1.2fr)]';
 function MgrLeads() {
+  const now = nowPT();
   const l = LEADS.slice().sort((a, b) => b.at.localeCompare(a.at)), pg = paged('leads', l);
+  const retry = LEADS.filter(x => { const h = handoffOf(C(x.ct)); return x.src !== 'Inbound' && !!h && canRetry(h, now); }).length;
   return <>
-    <PageHeader t="Hand-offs to sales" sub="The rep’s job is to find interest and pass it on. Every Potential Lead becomes an item in the AB Leads board in monday, with the call history, for the internal team. Inbound calls taken by the office are there too, and their properties stay out of outbound lists." />
-    <div className="rows">
-      <div className={`row head ${LEAD_COLS}`}><span>Lead</span><span>Property</span><span>Contact</span><span>Source</span><span>Date</span><span>Note</span></div>
+    <PageHeader t="Hand-offs to sales" sub="The rep’s job is to find interest and pass it on. Every Potential Lead goes to monday as a deal in Design | Build, through the n8n workflow. A send that fails is tried again 3 times; if it still fails, the error shows here and you can send it again. A contact that already has a deal is never sent twice. Inbound calls taken by the office are here too, and their properties stay out of outbound lists."
+      acts={<button className="btn sec" {...on('syncreload')}><Icon n="refresh" s={15} />Reload</button>} />
+    {retry ? <div className="nextstep red mb-[12px]" data-handoff-alert><span className="ic"><Icon n="refresh" s={17} /></span><div><b>{retry} lead{retry === 1 ? '' : 's'} not in monday yet</b><small>The send failed or is stuck. Check the error in the monday column and send it again.</small></div></div> : null}
+    <div className="rows" data-handoffs>
+      <div className={`row head ${LEAD_COLS}`}><span>Lead</span><span>Property</span><span>Contact</span><span>Source</span><span>monday</span><span>Date</span><span>Note</span></div>
       {pg.rows.map(x => {
-        const p = P(x.prop), c = C(x.ct);
-        return <div key={x.k} className={`row ${x.fresh ? 'alert bg-g25' : ''} ${LEAD_COLS}`} {...on('openprop', p.k)}>
+        const p = P(x.prop), c = C(x.ct), h = x.src === 'Inbound' ? null : handoffOf(c);
+        return <div key={x.k} className={`row ${x.fresh || h?.st === 'error' ? 'alert' : ''} ${x.fresh ? 'bg-g25' : ''} ${LEAD_COLS}`} {...on('openprop', p.k)} data-handoff={h ? x.ct : undefined} data-st={h?.st}>
           <div className="cell"><b>{x.k}</b></div>
           <div className="t"><b>{p.addr || "No address"}</b><small>{AUDS[p.aud].s}, {p.permit === 'None' ? 'no permit' : p.permit}</small></div>
           <div className="t"><b className="font-semibold">{c.n}</b><small>{x.out}</small></div>
-          <div className="cell" data-lead-monday={handoffOf(c)?.st ?? ''}>{x.src === 'Inbound' ? <Pill t="Inbound, office" cls="blue" /> : <Pill t={'Outbound, ' + first(x.rep)} cls="green" />}<small>{mondayOf(x.src, handoffOf(c))}</small></div>
+          <div className="cell">{x.src === 'Inbound' ? <Pill t="Inbound, office" cls="blue" /> : <Pill t={'Outbound, ' + first(x.rep)} cls="green" />}</div>
+          <div className="cell" data-lead-monday={h?.st ?? ''}><MondayCell src={x.src} h={h} ct={x.ct} now={now} /></div>
           <div className="cell">{fmtS(x.at)}<small>{fmtT(x.at)}</small></div>
           <div className="cell muted">{x.note || ''}</div>
         </div>;
@@ -77,42 +51,17 @@ function MgrLeads() {
   </>;
 }
 
-/** Where a hand-off is in monday, in a few words. */
-function mondayOf(src: string, h: ReturnType<typeof handoffOf>) {
-  if (src === 'Inbound') return 'In AB Leads (monday)';
-  if (!h) return 'Not sent to monday';
-  return h.deal ? `${HANDOFF_ST[h.st].n}, deal ${h.deal}` : HANDOFF_ST[h.st].n;
-}
-
-/* ----- monday sync: every lead sent to sales (a deal in monday, through n8n) -----
- * What failed after every retry, or was left pending, first, with a button to send it again. */
-const SYNC_COLS = 'grid-cols-[150px_minmax(0,1.3fr)_minmax(0,1fr)_150px_minmax(0,1.4fr)_100px]';
-const SYNC_ORDER: Record<HandoffSt, number> = { error: 0, pending: 1, sent: 2, skipped: 3 };
-function MgrSync() {
-  const now = nowPT(), all = allHandoffs(CTS);
-  const f = (S.f.sync as string) || 'all';
-  const rows = all.filter(x => f === 'all' || x.h.st === f).sort((a, b) => Number(canRetry(b.h, now)) - Number(canRetry(a.h, now)) || SYNC_ORDER[a.h.st] - SYNC_ORDER[b.h.st] || b.h.at.localeCompare(a.h.at));
-  const pg = paged('sync', rows);
+/** Where a hand-off is in monday: its status, the deal or the error, and Retry when it can be sent again. */
+function MondayCell({ src, h, ct, now }: { src: string; h: ReturnType<typeof handoffOf>; ct: string; now: string }) {
+  if (src === 'Inbound') return <span className="muted">In AB Leads</span>;
+  if (!h) return <span className="muted">Not sent to monday</span>;
   return <>
-    <PageHeader t="monday sync" sub="Every lead a rep hands off goes to monday as a deal in Design | Build, through the n8n workflow. A send that fails is tried again 3 times, each time waiting longer; if it still fails it stays here with the error, and you can send it again. A contact that already has a deal is never sent twice." acts={<button className="btn sec" {...on('syncreload')}><Icon n="refresh" s={15} />Reload</button>} />
-    <div className={`stats ${KPI_GRID}`}>
-      <StatFilter fk="sync" val="all" label="All" n={all.length} />
-      {(['error', 'pending', 'sent', 'skipped'] as HandoffSt[]).map(k => <StatFilter key={k} fk="sync" val={k} label={HANDOFF_ST[k].n} n={all.filter(x => x.h.st === k).length} cls={HANDOFF_ST[k].tone} />)}
-    </div>
-    {rows.length ? <><div className="rows" data-handoffs>
-      <div className={`row head ${SYNC_COLS}`}><span>monday</span><span>Contact</span><span>Lead</span><span>Last change</span><span>Detail</span><span /></div>
-      {pg.rows.map(({ c, ct, prop, h }) => {
-        const p = P(prop);
-        return <div key={ct} className={`row ${SYNC_COLS} ${h.st === 'error' ? 'alert' : ''}`} data-handoff={ct} data-st={h.st}>
-          <div className="cell"><Pill t={HANDOFF_ST[h.st].n} cls={HANDOFF_ST[h.st].tone} /></div>
-          <div className="t"><b>{c.n}</b><small>{p?.addr || 'No address'}</small></div>
-          <div className="t"><b className="font-semibold">{h.out || 'Lead'}</b><small>{[h.lead, h.rep ? first(h.rep as RepKey) : ''].filter(Boolean).join(', ')}</small></div>
-          <div className="cell">{fmtPT(h.at)}<small>{h.tries ? `${h.tries} attempt${h.tries === 1 ? '' : 's'}` : ''}</small></div>
-          <div className="cell">{h.deal ? <span>Deal {h.deal}{h.mc ? <small>Contact {h.mc}</small> : null}</span> : h.err ? <span className="sm text-[var(--r700)]" data-handoff-err>{h.err}</span> : <span className="muted">Waiting for n8n</span>}</div>
-          <div className="cell flex-row justify-end">{canRetry(h, now) && can('mgr.manage') ? <button className="btn sec sm" {...on('handoffretry', ct)}><Icon n="refresh" s={14} />Retry</button> : null}</div>
-        </div>;
-      })}
-    </div>{pg.pager}</> : <div className="empty">{all.length ? 'Nothing with this status.' : 'No lead has been sent to monday yet.'}</div>}
+    <Pill t={HANDOFF_ST[h.st].n} cls={HANDOFF_ST[h.st].tone} />
+    {h.deal ? <small>Deal {h.deal}, {fmtPT(h.at)}</small> : <>
+      {h.err ? <small className="text-[var(--r700)]" data-handoff-err>{h.err}</small> : <small>Waiting for n8n</small>}
+      <small>{fmtPT(h.at)}{h.tries ? `, ${h.tries} attempt${h.tries === 1 ? '' : 's'}` : ''}</small>
+    </>}
+    {canRetry(h, now) && can('mgr.manage') ? <button className="btn sec sm mt-[4px]" {...on('handoffretry', ct)}><Icon n="refresh" s={14} />Retry</button> : null}
   </>;
 }
 
@@ -213,7 +162,9 @@ function MgrRules() {
 }
 
 /* reports is the dashboard (live, the old The day by rep, lands there too); rules: Global Assignment
- * Rules (the old Assignment rules route); outc: the old Call outcomes link. */
-export const MgrPages: Record<'reports' | 'live' | 'pool' | 'leads' | 'camp' | 'rules' | 'sync' | 'users' | 'outc', () => React.ReactNode> = {
-  reports: ReportsPage, live: ReportsPage, pool: MgrPool, leads: MgrLeads, camp: MgrCamps, rules: MgrRules, sync: MgrSync, users: UsersPage, outc: MgrRules,
+ * Rules (the old Assignment rules route); outc: the old Call outcomes link. Contact pool and monday
+ * sync were removed: their filters are in Properties → Contacts, the sends to monday (with Retry) in
+ * Hand-offs to sales; the old URLs redirect there (next.config.ts). */
+export const MgrPages: Record<'reports' | 'live' | 'leads' | 'camp' | 'rules' | 'users' | 'outc', () => React.ReactNode> = {
+  reports: ReportsPage, live: ReportsPage, leads: MgrLeads, camp: MgrCamps, rules: MgrRules, users: UsersPage, outc: MgrRules,
 };

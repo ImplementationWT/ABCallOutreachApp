@@ -57,7 +57,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       void loadMe();
       // A link to a contact (#ct=<contact>, e.g. from the deal's update in monday): its card, highlighted
       const ct = /^#ct=(.+)$/.exec(location.hash)?.[1];
-      void loadState().then(() => { if (ct) { S.tab.prp = 'cts'; S.hl = decodeURIComponent(ct); bump(); } });
+      void loadState().then(() => { if (ct) { S.hl = decodeURIComponent(ct); bump(); } });
     }
     const th = store.get<string | null>('theme', null);
     if (th) document.documentElement.dataset.theme = th;

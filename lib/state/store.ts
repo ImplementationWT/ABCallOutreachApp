@@ -43,7 +43,7 @@ export const PAGE_SIZES = [20, 30, 50];
 
 export const S: State = {
   view: 'in', page: { rep: 'today', mgr: 'reports', prp: 'props', p2: 'call' }, det: {}, tab: {},
-  f: { pool: 'pool', prst: 'all', praud: 'all', script: false, campv: 'today', campaud: 'all' },
+  f: { ctf: 'all', prst: 'all', praud: 'all', script: false, campv: 'today', campaud: 'all' },
   user: 'may', sel: {}, draft: {}, srch: {}, modal: null, pop: null, hl: null, top: false,
   tour: { on: false, i: 0, col: false, list: false, x: null, y: null },
   pg: {},

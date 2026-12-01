@@ -57,7 +57,7 @@ test.describe('1. Wrong Number', () => {
     expect(again.status()).toBe(400);
     expect((await again.json()).error).toBe('That number is marked wrong: call another one');
   });
-  test('with no other valid number the contact leaves the pool (Contact pool: on hold, no number)', async ({ playwright }) => {
+  test('with no other valid number the contact leaves the pool (Contacts: on hold, no number)', async ({ playwright }) => {
     const ct = await mayaOpen();
     await withDb(db => db.collection('phone_numbers').deleteMany({ ct, idx: { $ne: 0 } }));
     const maya = await api(playwright, 'maya');
@@ -280,12 +280,12 @@ test.describe('4. Metrics', () => {
 });
 
 test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
-  test('the sidebar: Reports, Contact pool, Hand-offs, Campaign Management, Global Assignment Rules, monday sync, Users; nothing removed is left', async ({ browser }) => {
+  test('the sidebar: Reports, Hand-offs, Campaign Management, Global Assignment Rules, Users; nothing removed is left', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/reports');
     const nav = (await a.locator('.sb button.nav').allTextContents()).map(t => t.trim());
-    // monday sync came back with the lead hand-off (feat/lead-handoff): the log of the sends to monday
-    expect(nav.filter(t => !/^Hand-offs/.test(t)).map(t => t.replace(/\d+$/, ''))).toEqual(['Reports', 'Contact pool', 'Campaign Management', 'Global Assignment Rules', 'monday sync', 'Users']);
-    for (const gone of ['The day by rep', 'How it works', 'Performance', 'Daily emails', 'Call outcomes']) expect(nav, gone).not.toContain(gone);
+    // Contact pool moved to Properties → Contacts (its filters) and monday sync to Hand-offs to sales
+    expect(nav.filter(t => !/^Hand-offs/.test(t)).map(t => t.replace(/\d+$/, ''))).toEqual(['Reports', 'Campaign Management', 'Global Assignment Rules', 'Users']);
+    for (const gone of ['The day by rep', 'How it works', 'Performance', 'Daily emails', 'Call outcomes', 'Contact pool', 'monday sync']) expect(nav, gone).not.toContain(gone);
     await a.locator('#appsel').click();
     await expect(a.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   });
@@ -307,8 +307,9 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
   test('the removed pages: old links open Reports; Data and How it works are gone', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/perf');
     await expect(a.locator('.op-h h1')).toHaveText('Reports');
-    // monday sync is a page again (feat/lead-handoff): the log of the leads sent to monday
-    await a.goto('/mgr/sync'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('monday sync');
+    // Contact pool and monday sync were folded into Contacts and Hand-offs to sales: their links land there
+    await a.goto('/mgr/sync'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('Hand-offs to sales');
+    await a.goto('/mgr/pool'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('Contacts');
     for (const p of ['/mgr/mail', '/mgr/live']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1'), p).toHaveText('Reports'); }
     for (const p of ['/rep/today', '/prp/props']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.sb'), p).not.toContainText('How it works'); }
     expect((await a.goto('/data'))!.status()).toBe(404);
@@ -364,10 +365,12 @@ test.describe('6. Roles: the Outreach Manager (manager) does everything in Outre
     for (const n of ['Reports', 'Campaign Management', 'Global Assignment Rules']) expect(nav, n).toContain(n);
     await m.goto('/mgr/camp'); await m.waitForLoadState('networkidle');
     await expect(m.locator('[data-camp=C-PPSM] [data-act=camppause]')).toBeVisible();
-    await m.goto('/mgr/pool'); await m.waitForLoadState('networkidle');
-    await m.locator('.stat', { hasText: 'On hold, max attempts' }).click();
-    await m.locator('#srpool').fill('Raymond Varga');
-    await expect(m.locator('.row', { hasText: 'Raymond Varga' }).locator('[data-act=reactivate]')).toBeVisible();
+    // Contacts, filtered to max attempts: the contact's modal has Reactivate
+    await m.goto('/prp/cts'); await m.waitForLoadState('networkidle');
+    await m.locator('#ctfilter').selectOption('max');
+    await m.locator('#srcts').fill('Raymond Varga');
+    await m.locator('[data-cts] .row', { hasText: 'Raymond Varga' }).click();
+    await expect(m.locator('.modal [data-act=reactivate]')).toBeVisible();
     for (const path of ['/mgr/live', '/mgr/camp', '/mgr/rules', '/mgr/reports']) {
       const r = await page(browser, 'maya', path);
       await expect(r, path).toHaveURL(/\/rep\/today$/);
@@ -404,5 +407,64 @@ test.describe('8. Trend chart labels', () => {
     for (const l of labels) { expect(l.top).toBeGreaterThanOrEqual(box.y - 1); expect(l.bottom).toBeLessThanOrEqual(box.y + box.height + 1); }
     const sorted = [...labels].sort((a, b) => a.top - b.top);
     for (let i = 1; i < sorted.length; i++) expect(sorted[i].top).toBeGreaterThanOrEqual(sorted[i - 1].bottom - 1);
+  });
+});
+
+test.describe('9. Contacts filters, the contact modal and the one-screen property record', () => {
+  test('Contacts: the Contact pool filters in one dropdown, with their counts', async ({ browser }) => {
+    const a = await page(browser, 'admin', '/prp/cts');
+    const opts = (await a.locator('#ctfilter option').allTextContents()).map(t => t.replace(/\s*\([\d,]+\)$/, ''));
+    expect(opts).toEqual(['All contacts', 'Eligible, not reserved', 'Reserved today', 'Not due yet', 'On hold, no number', 'On hold, max attempts', 'Removed by the property', 'Closed', 'Do Not Call or suppressed', 'In AB sales pipeline', 'Handed to sales']);
+    await a.locator('#ctfilter').selectOption('lead');
+    const n = Number(/\(([\d,]+)\)$/.exec((await a.locator('#ctfilter option[value=lead]').textContent())!)![1].replace(/,/g, ''));
+    expect(n).toBeGreaterThan(0);
+    await expect(a.locator('.toolbar')).toContainText(`${n} contacts`);
+    for (const t of await a.locator('[data-cts] .row:not(.head) .pill:last-child').allTextContents()) expect(t).toMatch(/sales|lead/i);
+  });
+  test('a contact opens its modal; the edit is saved for the person (name, email, phones)', async ({ browser }) => {
+    const a = await page(browser, 'admin', '/prp/cts');
+    await a.locator('#srcts').fill('Karen Brandt');
+    const row = a.locator('[data-cts] .row:not(.head)').first();
+    const ct = await row.getAttribute('data-ct');
+    await row.click();
+    await expect(a).toHaveURL(/\/prp\/cts$/); // stays on Contacts
+    const m = a.locator('.modal');
+    await expect(m.locator(`[data-ctedit="${ct}"]`)).toBeVisible();
+    await m.locator('#ctln').fill('Brandt-Hill');
+    await m.locator('#ctemail').fill('karen.edit@example.com');
+    await m.locator('[data-act=ctphadd]').click();
+    await m.locator('[data-ctphones] input').last().fill('310 555 7788');
+    await m.locator('[data-act=ctsave]').click();
+    await expect(a.locator('#toast')).toContainText('Karen Brandt-Hill saved');
+    await expect(m).toHaveCount(0);
+    await expect.poll(() => withDb(db => db.collection('contacts').findOne({ _id: ct as never }))).toMatchObject({ n: 'Karen Brandt-Hill', lastName: 'Brandt-Hill', email: 'karen.edit@example.com' });
+    await expect.poll(() => withDb(db => db.collection('phone_numbers').find({ ct }).sort({ idx: 1 }).toArray()).then(r => r.map(x => x.n))).toContain('(310) 555-7788');
+    // An invalid phone is refused and nothing is saved
+    await a.locator('[data-cts] .row:not(.head)').first().click();
+    await m.locator('[data-act=ctphadd]').click();
+    await m.locator('[data-ctphones] input').last().fill('555');
+    await m.locator('[data-act=ctsave]').click();
+    await expect(a.locator('#toast')).toContainText('555 is not a valid phone number');
+    await expect(m).toHaveCount(1);
+  });
+  test('a rep cannot edit: the modal is read only', async ({ browser }) => {
+    const r = await page(browser, 'maya', '/prp/cts');
+    if (!await r.locator('[data-cts]').count()) return; // a rep may not open Properties at all
+    await r.locator('[data-cts] .row:not(.head)').first().click();
+    await expect(r.locator('.modal [data-act=ctsave]')).toHaveCount(0);
+  });
+  test('the property record is one screen: data first, then contacts and call history side by side; no tabs, no monday', async ({ browser }) => {
+    const a = await page(browser, 'admin', '/prp/props/P-1003');
+    await expect(a.locator('.rh h1')).toHaveText('905 Arbolada Way');
+    await expect(a.locator('.jtabs')).toHaveCount(0);
+    const info = (await a.locator('[data-prp-sec=info]').boundingBox())!, cts = (await a.locator('[data-prp-sec=cts]').boundingBox())!, hist = (await a.locator('[data-prp-sec=hist]').boundingBox())!;
+    expect(cts.y).toBeGreaterThan(info.y + info.height - 1);
+    expect(Math.abs(cts.y - hist.y)).toBeLessThan(2);
+    expect(hist.x).toBeGreaterThan(cts.x + cts.width - 1);
+    await expect(a.locator('[data-prp-sec=cts] .card')).toHaveCount(3);
+    await expect(a.locator('#main')).not.toContainText('Fire Rebuild Properties');
+    // The edit button of a contact card opens the same modal
+    await a.locator('[data-prp-sec=cts] .card').first().locator('[data-act=openct]').click();
+    await expect(a.locator('.modal [data-ctedit]')).toBeVisible();
   });
 });

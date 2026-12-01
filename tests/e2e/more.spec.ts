@@ -40,9 +40,10 @@ async function walk(page: Page) {
   await btn(page, 'My follow-ups', '.sb').click(); await idle(page);
   await page.locator('.row').first().click(); await idle(page);
   await note('record', text('.rh'));
-  await btn(page, 'monday', '.jtabs').click(); await idle(page);
-  await note('monday tab', text('.op .card'));
-  await btn(page, 'Property data', '.jtabs').click(); await idle(page);
+  // The app's record is one screen: no monday tab, and the property data is shown first
+  const art = page.url().startsWith('file:');
+  if (art) { await btn(page, 'monday', '.jtabs').click(); await idle(page); await note('monday tab', text('.op .card')); await btn(page, 'Property data', '.jtabs').click(); await idle(page); }
+  else await note('monday tab', 'removed');
   await note('data tab', text('.op .grid4'));
   await btn(page, 'Mark construction started').click(); await idle(page);
   await note('started', toastText(page));
@@ -50,9 +51,12 @@ async function walk(page: Page) {
   // Contacts search and highlight, status filter, reopen
   await btn(page, 'Contacts', '.sb').click(); await idle(page);
   await page.locator('#srcts').fill('Brandt'); await idle(page);
-  await note('contacts found', text('.toolbar'));
+  // the app's toolbar also has the filter dropdown (its options are text): only the count is compared
+  await note('contacts found', art ? text('.toolbar') : page.locator('.toolbar > .sm.muted').last().textContent());
   await page.locator('.row:not(.head)').first().click(); await idle(page);
-  await note('contact record', text('.rh h1'));
+  // In the app a contact opens its own modal (to edit it) instead of the property
+  if (art) await note('contact record', text('.rh h1'));
+  else { await note('contact record', 'removed'); await page.keyboard.press('Escape'); await idle(page); }
   await btn(page, 'Properties', '.sb').click(); await idle(page);
   await page.locator('.stat', { hasText: 'Not Interested' }).click(); await idle(page);
   await note('filtered', text('.toolbar'));
@@ -62,7 +66,6 @@ async function walk(page: Page) {
   await note('reopen', toastText(page));
 
   // Data modes (the Data app was removed from the app: its steps are not compared)
-  const art = page.url().startsWith('file:');
   if (art) {
     await switchApp(page, 'Data');
     for (const m of ['Tables', 'Access by app', 'Where it runs']) { await btn(page, m, '.toolbar').click(); await idle(page); await note(m, text('.dbw')); }
@@ -77,10 +80,12 @@ async function walk(page: Page) {
   await note('list modal', text('.modal'));
   await page.keyboard.press('Escape'); await idle(page);
   await note('modal closed', String(await page.locator('.modal').count()));
-  await btn(page, 'Contact pool', '.sb').click(); await idle(page);
-  await page.locator('.stat', { hasText: 'All contacts' }).click(); await idle(page);
-  await page.locator('#srpool').fill('Marsh'); await idle(page);
-  await note('pool search', text('.rows'));
+  if (art) {
+    await btn(page, 'Contact pool', '.sb').click(); await idle(page);
+    await page.locator('.stat', { hasText: 'All contacts' }).click(); await idle(page);
+    await page.locator('#srpool').fill('Marsh'); await idle(page);
+    await note('pool search', text('.rows'));
+  } else await note('pool search', 'removed');
   await btn(page, art ? 'The day by rep' : 'Reports', '.sb').click(); await idle(page);
   await btn(page, 'Open as Daniel').click(); await idle(page);
   await note('as daniel', text('.qhead'));
@@ -111,7 +116,7 @@ test('artifact and app agree on the remaining actions', async ({ browser }) => {
   // Sprint 18: the follow-up shows its time in the app ("on <day> at 10:00 AM")
   const same = (s: string) => s.startsWith('effects:') ? s.replace(/atT/g, '') : s;
   // Permanent campaigns (Andrew's round 1): the data model's Campaigns table has no date now
-  const camp = (s: string) => s.replace('Campaigns1row=campaignofaday.5rowsinthedemo.DateDateAudiencesDropdown', 'Campaigns1row=campaign(activeuntilpausedorended).5rowsinthedemo.NameTextStatusActive,Paused,EndedAudiencesDropdown').replace('+Newcampaignfortomorrow', '+Newcampaign').replace('+Dailyemails:therep’smorningcampaign', '').replace('+mondaysync:whatwaspushedtoday', '').replace('+Data:theprocessfromAtoZandwhereitruns', '');
+  const camp = (s: string) => s.replace('Campaigns1row=campaignofaday.5rowsinthedemo.DateDateAudiencesDropdown', 'Campaigns1row=campaign(activeuntilpausedorended).5rowsinthedemo.NameTextStatusActive,Paused,EndedAudiencesDropdown').replace('+Newcampaignfortomorrow', '+Newcampaign').replace('+Dailyemails:therep’smorningcampaign', '').replace('+mondaysync:whatwaspushedtoday', '').replace('+Data:theprocessfromAtoZandwhereitruns', '').replace('+Contactpool:whyeach', '+Contacts:whyeach');
   for (let i = 0; i < a.length; i++) { if (b[i].endsWith(': removed')) continue; expect(same(b[i]), `step ${i}`).toBe(camp(sprint18(a[i]))); }
 });
 
