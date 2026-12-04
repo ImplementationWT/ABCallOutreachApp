@@ -1,9 +1,11 @@
 /* npm run db:users
- * Creates the team's users that are missing (andrew: manager; maya, daniel, priya: reps), each with a
- * temporary password printed once here; they choose their own at the first sign-in. Also updates
- * users, sessions and the admin to the current shape. Reads MONGODB_URI and MONGODB_DB from .env.local. */
+ * Creates the demo team's users that are missing (lib/domain/demo.ts: for the demo and test databases,
+ * not production, where users are created in Outreach Manager > Users), each with a temporary
+ * password printed once here; they choose their own at the first sign-in. Also updates users,
+ * sessions and the admin to the current shape. Reads MONGODB_URI and MONGODB_DB from .env.local. */
 import { MongoClient } from 'mongodb';
 import { ensureAuth, ensureTeamUsers } from '@/lib/db/auth-core';
+import { DEMO_TEAM } from '@/lib/domain/demo';
 
 const uri = process.env.MONGODB_URI;
 const dbName = process.env.MONGODB_DB || 'calloutreach';
@@ -13,7 +15,7 @@ try {
   await client.connect();
   const db = client.db(dbName);
   await ensureAuth(db);
-  const created = await ensureTeamUsers(db);
+  const created = await ensureTeamUsers(db, DEMO_TEAM);
   if (!created.length) console.log(`"${dbName}": every team user already exists. Reset passwords from Outreach Manager > Users.`);
   else {
     console.log(`Users created in "${dbName}" (temporary passwords, shown only now):`);

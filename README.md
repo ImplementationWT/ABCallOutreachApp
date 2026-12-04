@@ -40,7 +40,7 @@ cp .env.example .env.local      # y pon la contraseña del usuario de la base; .
 npm run db:seed                 # crea colecciones, índices y el usuario admin; si la base está vacía, carga la demo
 npm run db:seed -- --reset      # borra los datos y vuelve a cargar la demo, fechada hoy (los usuarios se mantienen)
 npm run db:seed -- --reset-admin  # contraseña de admin de vuelta a la inicial
-npm run db:users                # crea andrew, maya, daniel y priya si faltan (muestra sus contraseñas temporales)
+npm run db:users                # solo bases de demo y pruebas: crea el equipo de demo (lib/domain/demo.ts) si falta
 ```
 
 Comprobar la conexión: `GET /api/health/db`. Los e2e usan su propia base, `calloutreach_e2e`, que se vuelve a sembrar sola.
@@ -55,7 +55,7 @@ Comprobar la conexión: `GET /api/health/db`. Los e2e usan su propia base, `call
 | `workdays` | la jornada de un rep: estado, inicio, fin, lotes recibidos | `date + rep` (único) |
 | `call_log` | una llamada | `ct`, `rep + at`, `at` |
 | `hand_offs` | un Potential Lead pasado a ventas (outbound o inbound) | `prop`, `at` |
-| `reps` | una persona con login (reps, Andrew, oficina) | |
+| `reps` | una persona de los datos: un sales rep (`rep: true`, `active`) o alguien más (el manager, la oficina) | |
 | `rules` | las reglas de Andrew (un documento) | |
 | `daily_metrics` | los totales de un rep en un día pasado | `day + rep` (único) |
 | `sync_log` | un envío a monday | `at` |
@@ -73,21 +73,30 @@ Si dos personas editan a la vez, gana la última escritura de cada documento.
 
 La app pide usuario y contraseña (`/login`). Cada persona tiene su usuario:
 
-| Usuario | Rol | Entra a |
-| --- | --- | --- |
-| `andrew` | Manager | The day by rep y todo lo demás, incluida **Outreach Manager > Users**; abre la lista de un rep con "Open as" |
-| `maya`, `daniel`, `priya` | Sales rep | su propia lista en Rep Workspace (no ven la de otros ni Outreach Manager) |
-| `admin` | Administrator | todo; contraseña inicial `adminmaster123` |
+| Rol | Entra a |
+| --- | --- |
+| Manager | Reports y todo lo demás, incluida **Outreach Manager > Users**; abre la lista de un rep con "Open as" |
+| Sales rep | su propia lista en Rep Workspace (no ve la de otros ni Outreach Manager) |
+| Administrator (`admin`) | todo; contraseña inicial `adminmaster123` |
 
-`npm run db:users` crea los usuarios del equipo que falten, con una contraseña temporal que se muestra solo
-en ese momento; en el primer login cada uno elige la suya (`/password`).
+Los usuarios se crean en **Outreach Manager > Users**, con una contraseña temporal que se muestra solo en
+ese momento; en el primer login cada uno elige la suya (`/password`). `npm run db:users` crea el equipo de
+demo (Andrew y tres reps de ejemplo) en una base de demo o de pruebas; no se usa en producción.
+
+**Sales reps: ninguno está en el código.** Un usuario es sales rep cuando tiene Rep Workspace sin Outreach
+Manager (el rol Sales rep). Al crearlo o darle ese rol, `lib/db/reps.ts` crea su persona en `reps`, lo
+vincula y lo agrega a todas las campañas activas: recibe contactos del pool en la siguiente asignación, o al
+tocar Start Workday ese mismo día. Al desactivarlo o quitarle el rol, su rep queda inactivo: sale de las
+listas y de Reports, deja de recibir contactos, y sus llamadas y leads conservan su nombre. Los nombres de la demo
+viven solo en `lib/domain/demo.ts` (semilla y pruebas); `tests/feat/dynamic-reps.test.ts` falla si aparece
+un rep fijo en el código de la app.
 
 **Roles y permisos** (`lib/auth/roles.ts`). El rol precarga los permisos y se pueden ajustar uno por uno:
 Rep Workspace, Outreach Manager (ver / cambiar), Properties (ver / cambiar), Calling and AI, Data y Users.
-Un usuario vinculado a Maya, Daniel o Priya sin Outreach Manager trabaja solo en la lista de ese rep.
+Un sales rep trabaja solo en su propia lista.
 La app oculta lo que el usuario no puede abrir y el servidor rechaza lo que no puede hacer (403).
 
-**Outreach Manager > Users** (permiso Users): crear usuarios con rol, permisos y a quién representan; editar,
+**Outreach Manager > Users** (permiso Users): crear usuarios con rol y permisos; editar,
 desactivar (cierra sus sesiones al instante) y resetear contraseñas (temporal, se muestra una vez). Nadie puede
 quitarse a sí mismo el acceso a Users, y siempre queda al menos un usuario activo con ese permiso.
 

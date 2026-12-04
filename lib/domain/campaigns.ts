@@ -6,7 +6,6 @@
  * stops new assignments of its contacts; the history (calls, follow-ups) is kept.
  * The daily campaigns that existed before (with `date`) are ended by the migration and kept as history. */
 import { AUDS, type AudKey } from './catalogs';
-import { T0, iso, subBiz } from './dates';
 import type { RepKey } from './people';
 
 export type CampStatus = 'active' | 'paused' | 'ended';
@@ -28,21 +27,9 @@ export type Campaign = {
   past?: boolean;
 };
 
-/** The seeded campaigns: two active ones (same audiences and reps as the artifact's day) and three
- * daily campaigns of the two business days before, ended (history). Relative to T0. */
-const campKey = (date: string, n: number) => 'C-' + date.slice(5).replace('-', '') + '-' + String.fromCharCode(65 + n);
-const seedCampaigns = (): Campaign[] => {
-  const d1 = iso(subBiz(T0, 1)), d2 = iso(subBiz(T0, 2));
-  return [
-    { k: 'C-PPSM', status: 'active', auds: ['pp', 'sm'], reps: ['may'], goal: 1, created: d2, since: null },
-    { k: 'C-ADMB', status: 'active', auds: ['ad', 'mb'], reps: ['dan', 'pri'], goal: 1, created: d2, since: null },
-    { k: campKey(d1, 0), status: 'ended', date: d1, auds: ['pp', 'sm'], reps: ['may', 'dan'], goal: 1, past: true, since: d1 },
-    { k: campKey(d1, 1), status: 'ended', date: d1, auds: ['ad', 'mb'], reps: ['pri'], goal: 1, past: true, since: d1 },
-    { k: campKey(d2, 0), status: 'ended', date: d2, auds: ['pp'], reps: ['may', 'dan', 'pri'], goal: 1, past: true, since: d2 },
-  ];
-};
 export const CAMPS: Campaign[] = [];
-export const resetCampaigns = () => { CAMPS.length = 0; CAMPS.push(...seedCampaigns()); };
+/** No campaigns: the database's, or the demo's (world.ts), are loaded after. */
+export const resetCampaigns = () => { CAMPS.length = 0; };
 export const activeCamps = () => CAMPS.filter(c => c.status === 'active');
 /** The active campaigns a rep works. */
 export const campsOf = (rep: RepKey) => activeCamps().filter(c => c.reps.includes(rep));

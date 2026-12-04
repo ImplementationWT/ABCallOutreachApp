@@ -3,6 +3,9 @@
  * (_id = step name), so running the script again does nothing, and a value an administrator changed
  * afterwards is never overwritten. No driver import beyond the types, so tests can call it. */
 import type { Db } from 'mongodb';
+import { isSalesRep } from '../auth/roles';
+import { SALES_REP } from '../domain/people';
+import { syncRep, type RepUser } from './reps';
 
 type Step = { name: string; what: string; run: (db: Db) => Promise<string> };
 
@@ -29,6 +32,28 @@ export const STEPS: Step[] = [
     run: async db => {
       const r = await db.collection('outcomes').updateMany({ connect: { $exists: false } }, [{ $set: { connect: { $ne: ['$group', 'none'] } } }]);
       return `connect set on ${r.modifiedCount} outcome${r.modifiedCount === 1 ? '' : 's'}`;
+    },
+  },
+  {
+    name: '2026-12-dynamic-reps',
+    what: 'Reps come from the database: each person in `reps` is marked as a sales rep or not, and active or not, from the users linked to it; every active sales rep user gets their rep',
+    run: async db => {
+      const users = await db.collection<RepUser & { role?: string }>('users').find({}).toArray();
+      let reps = 0, active = 0;
+      for (const d of await db.collection<{ _id: string; r?: string }>('reps').find({}).toArray()) {
+        const linked = users.filter(u => u.person === d._id);
+        const rep = d.r === SALES_REP || linked.some(isSalesRep);
+        const on = rep && linked.some(u => u.active && isSalesRep(u));
+        await db.collection<{ _id: string }>('reps').updateOne({ _id: d._id }, { $set: { rep, active: on } });
+        reps += Number(rep); active += Number(on);
+      }
+      // A sales rep user without a rep of their own (created before this version) gets one now
+      let linkedNow = 0;
+      for (const u of users.filter(x => x.active && isSalesRep(x))) {
+        const p = await syncRep(db, u);
+        if (p !== u.person) { await db.collection<{ _id: string }>('users').updateOne({ _id: u._id }, { $set: { person: p } }); linkedNow++; }
+      }
+      return `${reps} sales reps (${active} active); ${linkedNow} user${linkedNow === 1 ? '' : 's'} linked to a new rep`;
     },
   },
 ];

@@ -6,8 +6,8 @@
  * database already has and POSTs only the documents that changed or disappeared. Writes go one at
  * a time, in order; a failed write is retried with the next change. */
 import { create } from 'zustand';
-import { COLLECTIONS, TODAY, fromDocs, isoT, setToday, toDocs, type CollectionName, type Doc, type RepKey, type Snapshot } from '@/lib/domain';
-import { bump, toast, useRev } from './store';
+import { COLLECTIONS, REPS, TODAY, fromDocs, isoT, setToday, toDocs, type CollectionName, type Doc, type RepKey, type Snapshot } from '@/lib/domain';
+import { S, bump, toast, useRev } from './store';
 import { getMe } from './auth';
 import { isLockedRep } from '@/lib/auth/roles';
 
@@ -33,6 +33,10 @@ export async function loadState(quiet = false, morningAsked = false) {
     // First load of the day: the server allocates (one at a time, so two browsers do not both do it)
     if (!morningAsked && !snap.workdays.some(w => w.date === TODAY)) { await allocate({ kind: 'morning' }); return loadState(quiet, true); }
     fromDocs(snap);
+    // The rep whose list the Rep Workspace opens: a rep's own (auth.ts), else the first active rep
+    const me = getMe();
+    if (me && isLockedRep(me)) S.user = me.person ?? '';
+    else if (!REPS.includes(S.user)) S.user = REPS[0] ?? '';
     // What the database has: only ids it sent count as saved, so a new day's documents get written
     const now = hashes(toDocs());
     for (const n of COLLECTIONS) { const ids = new Set(snap[n].map(d => d._id)); for (const id of [...now[n].keys()]) if (!ids.has(id)) now[n].delete(id); }
@@ -89,7 +93,7 @@ function diff(now: Hashes): Partial<Record<CollectionName, Change>> | null {
 }
 
 /** Collections the browser never writes: the server actions save them (/api/work, /api/allocate). */
-const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations'];
+const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations', 'reps'];
 /** A rep's browser writes nothing here: every rep action is a server action. */
 const writesState = () => { const me = getMe(); return !!me && !isLockedRep(me); };
 

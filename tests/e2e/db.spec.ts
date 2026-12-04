@@ -55,7 +55,9 @@ test('the database rejects a malformed document', async ({ request }) => {
 
 test('a new day: the first load runs the morning allocation for the active campaigns (a paused one gives nothing)', async ({ page }) => {
   await openApp(page, '/mgr/camp');
-  await btn(page, 'New campaign').click(); await idle(page); // defaults: Pacific Palisades, Maya and Daniel
+  // A new campaign starts with every active rep (feat/dynamic-reps): Priya is taken out, so it is Maya and Daniel
+  await btn(page, 'New campaign').click(); await idle(page);
+  await page.locator('.modal [data-act=ncrep]', { hasText: 'Priya Shah' }).click(); await idle(page);
   await btn(page, 'Create campaign').click(); await idle(page);
   // Priya's only campaign is paused: no list for her tomorrow
   await page.locator('[data-camp=C-ADMB] [data-act=camppause]').click(); await idle(page);

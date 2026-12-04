@@ -3,6 +3,7 @@
  * an empty list brings the first batch without asking for more. */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
+import { DEMO_TEAM } from '../../lib/domain/demo';
 import { ARTIFACT_DAY, resetUsers, reseed, withDb } from './db';
 import { fixClock } from './targets';
 
@@ -10,7 +11,7 @@ const DAY = '2026-11-02';
 test.beforeAll(async () => {
   await reseed();
   await withDb(async db => {
-    await ensureTeamUsers(db);
+    await ensureTeamUsers(db, DEMO_TEAM);
     await db.collection('users').updateMany({}, { $set: { mustChange: false } });
     // Maya and Daniel: day started with an empty list, so "Request more" gives them a batch.
     // Priya: day not started and an empty list, so "Start Workday" gives her the first batch.

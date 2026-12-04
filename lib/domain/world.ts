@@ -14,13 +14,21 @@ import { DAY, freeGroups, load, openOf, pastAt, pastCall, recallOf, reserve, res
 import { campsOf, resetCampaigns } from './campaigns';
 import { CFG, demoN, resetRules } from './rules';
 import { buildDaym, resetDaym } from './metrics';
-import { REPS, type RepKey } from './people';
+import { REPS, setPeople, type RepKey } from './people';
+import { DEMO_DAY_BASE, DEMO_PEOPLE, DEMO_REP, demoCampaigns } from './demo';
+import { CAMPS } from './campaigns';
 import { pick, resetSeed, rint, rnd } from './seed';
+
+/** The demo's reps (demo.ts). */
+const { maya: MAY, daniel: DAN, priya: PRI } = DEMO_REP;
 
 /** t0: the day (and time) the data is seeded for; every seeded date is relative to it. */
 export function buildWorld(t0: Date = new Date()) {
   setToday(t0);
+  // The demo's team and campaigns (demo.ts): the app itself loads its people from the database
+  setPeople(structuredClone(DEMO_PEOPLE));
   resetSeed(); resetData(); resetDays(); resetCampaigns(); resetRules(); resetDaym(); setClock(new Date(T0));
+  CAMPS.push(...demoCampaigns());
   setOutcomes(DEFAULT_OUTCOMES);
   const ago = (days: number) => iso(addDays(T0, -days));
 
@@ -29,20 +37,20 @@ export function buildWorld(t0: Date = new Date()) {
   const pW = mkProp('pp', { addr: '1418 Marquette Ridge Rd', permit: 'Permit Issued', permitDate: ago(45) });
   const cW = mkCt(pW, { n: 'Laura Whitfield', phones: [{ n: '(310) 555-0142', st: 'ok' }, { n: '(424) 555-0187', st: 'untested' }] });
   mkCt(pW, { n: 'Greg Whitfield', role: 'Secondary owner', phones: [{ n: '(310) 555-0143', st: 'ok' }] });
-  pastCall(cW, 'may', pastAt(14, 11, 20), 'Left VM');
-  pastCall(cW, 'may', pastAt(7, 14, 5), 'Follow Up', `Meeting her architect this week. Asked to call back ${WDL[T0.getDay()]} ${fmtS(T0)} after 9 AM.`);
+  pastCall(cW, MAY, pastAt(14, 11, 20), 'Left VM');
+  pastCall(cW, MAY, pastAt(7, 14, 5), 'Follow Up', `Meeting her architect this week. Asked to call back ${WDL[T0.getDay()]} ${fmtS(T0)} after 9 AM.`);
   cW.nextAt = TODAY;
   // Interested: P2, Left VM 27 days ago, eligible today
   const pM = mkProp('pp', { addr: '36 Corsica Hill Dr', permit: 'Permit Issued', permitDate: ago(73) });
   const cM = mkCt(pM, { n: 'Elena Marsh' });
   mkCt(pM, { n: 'David Marsh', role: 'Secondary owner' });
-  pastCall(cM, 'dan', pastAt(27, 16, 40), 'Left VM');
+  pastCall(cM, DAN, pastAt(27, 16, 40), 'Left VM');
   // Propagation: three contacts at one property
   const pB = mkProp('pp', { addr: '905 Arbolada Way', permit: 'Permit Issued', permitDate: ago(152) });
   mkCt(pB, { n: 'Michael Brandt' });
   mkCt(pB, { n: 'Karen Brandt', role: 'Secondary owner' });
   const cTB = mkCt(pB, { n: 'Tom Brandt', role: 'Other', other: 'Adult child' });
-  pastCall(cTB, 'may', pastAt(3, 15, 10), 'Left VM');
+  pastCall(cTB, MAY, pastAt(3, 15, 10), 'Left VM');
   // Wrong number with one phone
   const pO = mkProp('sm', { addr: '17 Sea Meadow Ln', permit: 'Permit Issued', permitDate: ago(174) });
   mkCt(pO, { n: 'Henry Okafor' });
@@ -52,8 +60,8 @@ export function buildWorld(t0: Date = new Date()) {
   // P3: Maya's undecided
   const pL = mkProp('pp', { addr: '4410 Avenida Lucero', permit: 'None' });
   const cL = mkCt(pL, { n: 'Sandra Liu' });
-  pastCall(cL, 'may', pastAt(18, 10, 30), 'Left VM');
-  pastCall(cL, 'may', pastAt(14, 12, 10), 'Undecided', 'Insurance payout still open. Open to a design-build conversation once it closes.');
+  pastCall(cL, MAY, pastAt(18, 10, 30), 'Left VM');
+  pastCall(cL, MAY, pastAt(14, 12, 10), 'Undecided', 'Insurance payout still open. Open to a design-build conversation once it closes.');
   // Inbound: already in AB's sales pipeline
   const pH = mkProp('pp', { addr: '2840 Granada Crest Pl', permit: 'Plans Submitted', permitDate: ago(116), inPipe: `Inbound call ${fmtS(pastAt(5))}, taken by the AB office` });
   const cH = mkCt(pH, { n: 'Victor Haddad' });
@@ -61,25 +69,25 @@ export function buildWorld(t0: Date = new Date()) {
   // Max attempts
   const pX = mkProp('ad', { addr: '1730 Crestmoor Ave', permit: 'None' });
   const cX = mkCt(pX, { n: 'Raymond Varga' });
-  [30, 26, 21, 15, 10, 6].forEach(d => pastCall(cX, 'pri', pastAt(d, 17, 5), 'Left VM'));
+  [30, 26, 21, 15, 10, 6].forEach(d => pastCall(cX, PRI, pastAt(d, 17, 5), 'Left VM'));
   // Do Not Call registry
   const pD = mkProp('mb', { addr: '6120 Coral Heights Ln', permit: 'None' });
   mkCt(pD, { n: 'Christine Albright', dnc: true });
   // Daniel's own follow-up due today
   const pK = mkProp('sm', { addr: '310 Cliffhaven Rd', permit: 'Plans Submitted', permitDate: ago(159) });
   const cK = mkCt(pK, { n: 'Robert Kessler' });
-  pastCall(cK, 'dan', pastAt(5, 10, 45), 'Follow Up', 'Wife decides. Call back Monday morning.');
+  pastCall(cK, DAN, pastAt(5, 10, 45), 'Follow Up', 'Wife decides. Call back Monday morning.');
   cK.nextAt = TODAY;
   // Maya's follow-up later this week
   const pN = mkProp('pp', { addr: '1902 Halden Ave', permit: 'Permit Issued', permitDate: ago(31) });
   const cN = mkCt(pN, { n: 'Naomi Sato' });
-  pastCall(cN, 'may', pastAt(4, 15, 30), 'Follow Up', 'Traveling. Call Thursday afternoon.');
+  pastCall(cN, MAY, pastAt(4, 15, 30), 'Follow Up', 'Traveling. Call Thursday afternoon.');
   cN.nextAt = iso(addBiz(T0, 3));
   // Handed off last week by Maya
   const pE = mkProp('pp', { addr: '722 Bluffview Ter', permit: 'Permit Issued', permitDate: ago(95) });
   const cE = mkCt(pE, { n: 'Arman Petrosyan' });
   mkCt(pE, { n: 'Lena Petrosyan', role: 'Secondary owner' });
-  pastCall(cE, 'may', pastAt(10, 11, 0), 'Interested', 'Has permits, wants a design-build proposal. Prefers email first.');
+  pastCall(cE, MAY, pastAt(10, 11, 0), 'Interested', 'Has permits, wants a design-build proposal. Prefers email first.');
 
   /* ----- Random base (seeded) ----- */
   const PLAN: Record<AudKey, number> = { pp: 22, sm: 6, mb: 10, ad: 13 };
@@ -96,7 +104,7 @@ export function buildWorld(t0: Date = new Date()) {
     }
   }
   /* Call history for the random base, 10 to 27 days before T0 */
-  const repFor = (a: AudKey): RepKey => a === 'ad' || a === 'mb' ? pick<RepKey>(['pri', 'pri', 'dan']) : pick<RepKey>(['may', 'dan']);
+  const repFor = (a: AudKey): RepKey => a === 'ad' || a === 'mb' ? pick<RepKey>([PRI, PRI, DAN]) : pick<RepKey>([MAY, DAN]);
   for (const c of CTS) {
     if (c.att || c.dnc) continue;
     const p = P(c.prop);
@@ -141,16 +149,16 @@ export function buildWorld(t0: Date = new Date()) {
   }
 
   /* ===== METRICS ===== past days */
-  buildDaym();
+  buildDaym(DEMO_DAY_BASE);
 
   /* ===== MORNING STATE ===== */
   artifactMorning();
   /* Priya and Daniel started before Maya and made a few calls */
-  DAY.pri.st = 'started'; DAY.pri.startedAt = TODAY + 'T07:58';
-  DAY.dan.st = 'started'; DAY.dan.startedAt = TODAY + 'T08:01';
+  DAY[PRI].st = 'started'; DAY[PRI].startedAt = TODAY + 'T07:58';
+  DAY[DAN].st = 'started'; DAY[DAN].startedAt = TODAY + 'T08:01';
   (() => {
     const seed = (rep: RepKey, outs: string[]) => {
-      let t = rep === 'pri' ? [8, 0] : [8, 2];
+      let t = rep === PRI ? [8, 0] : [8, 2];
       const l = openOf(rep).filter(c => c.k !== cK.k);
       outs.forEach((o, i) => {
         const c = l[i]; if (!c) return;
@@ -159,8 +167,8 @@ export function buildWorld(t0: Date = new Date()) {
         saveOutcome(c.k, rep, o, o === 'Undecided' ? 'Wants to see AB’s rebuild portfolio first.' : '');
       });
     };
-    seed('pri', ['Left VM', 'Not Contacted', 'Left VM']);
-    seed('dan', ['Left VM', 'Undecided']);
+    seed(PRI, ['Left VM', 'Not Contacted', 'Left VM']);
+    seed(DAN, ['Left VM', 'Undecided']);
     setClock(new Date(T0));
     SYNC.length = 0;
     syncLog('Fire Rebuild Contacts', 'Morning allocation', `${REPS.reduce((a, r) => a + DAY[r].list.length, 0)} contacts reserved for 3 reps, Reserved For and Campaign columns updated`);

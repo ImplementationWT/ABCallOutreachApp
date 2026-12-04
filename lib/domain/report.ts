@@ -9,7 +9,7 @@
 import { OUT, isConnectOut, isLeadOut } from './catalogs';
 import { CALLS } from './data';
 import { addDays, iso } from './dates';
-import { REPS, type RepKey } from './people';
+import { REPS, isRep, type RepKey } from './people';
 
 /** One call as the calculations see it. convo: a real conversation (optional: a source may not know). */
 export type CallRecord = { rep: string; at: string; connect: boolean; lead: boolean; convo?: boolean };
@@ -59,9 +59,13 @@ export type DailyReport = {
 };
 
 /** The day's report by rep, with the team total, a ranking per metric and the same day a week before. */
-export function dailyReport(src: CallSource, day: string, reps: RepKey[] = REPS): DailyReport {
+/** The reps of a report: the active ones, plus any other rep with calls in it (a rep who no longer
+ * works still counts on the days they called). */
+const repsIn = (rs: CallRecord[]): RepKey[] => [...REPS, ...new Set(rs.map(x => x.rep).filter(r => isRep(r) && !REPS.includes(r)))];
+export function dailyReport(src: CallSource, day: string, given?: RepKey[]): DailyReport {
   const prevDay = iso(addDays(day, -7));
   const now = src.calls(day, day), before = src.calls(prevDay, prevDay);
+  const reps = given ?? repsIn([...now, ...before]);
   const ofRep = (rs: CallRecord[], r: RepKey) => metricsOf(rs.filter(x => x.rep === r));
   const rows: RepRow[] = reps.map(rep => ({ rep, m: ofRep(now, rep), prev: ofRep(before, rep) }));
   const inTeam = (rs: CallRecord[]) => rs.filter(x => (reps as string[]).includes(x.rep));
@@ -74,9 +78,10 @@ export function dailyReport(src: CallSource, day: string, reps: RepKey[] = REPS)
 }
 
 /** The team's numbers for each of the `n` days that end on `day` (oldest first): the trend chart. */
-export function dailySeries(src: CallSource, day: string, n = 14, reps: RepKey[] = REPS): { day: string; m: ReportMetrics }[] {
+export function dailySeries(src: CallSource, day: string, n = 14, given?: RepKey[]): { day: string; m: ReportMetrics }[] {
   const days = Array.from({ length: n }, (_, i) => iso(addDays(day, i - n + 1)));
-  const rs = src.calls(days[0], day).filter(x => (reps as string[]).includes(x.rep));
+  const all = src.calls(days[0], day), reps = given ?? repsIn(all);
+  const rs = all.filter(x => (reps as string[]).includes(x.rep));
   return days.map(d => ({ day: d, m: metricsOf(rs.filter(x => x.at.slice(0, 10) === d)) }));
 }
 

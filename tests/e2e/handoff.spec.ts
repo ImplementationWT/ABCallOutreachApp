@@ -4,6 +4,7 @@
 import { createServer, type Server } from 'node:http';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
+import { DEMO_TEAM } from '../../lib/domain/demo';
 import { N8N_PORT, N8N_SECRET, resetUsers, reseed, withDb } from './db';
 import { fixClock } from './targets';
 
@@ -32,7 +33,7 @@ test.beforeAll(async () => {
   });
   await new Promise<void>(ok => server.listen(N8N_PORT, '127.0.0.1', ok));
   await reseed();
-  await withDb(async db => { await ensureTeamUsers(db); await db.collection('users').updateMany({}, { $set: { mustChange: false } }); });
+  await withDb(async db => { await ensureTeamUsers(db, DEMO_TEAM); await db.collection('users').updateMany({}, { $set: { mustChange: false } }); });
 });
 test.afterAll(async () => { await new Promise<void>(ok => server.close(() => ok())); await resetUsers(); await reseed(); });
 test.beforeEach(() => { n8n.replies = []; n8n.got = []; });

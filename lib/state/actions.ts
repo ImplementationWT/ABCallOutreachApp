@@ -7,10 +7,9 @@
  */
 import type React from 'react';
 import {
-  C, CAMPS, CFG, DAY, OUT, P, isLeadOut, isNoOut, PROPS, PEO, REPS, T0, TODAY,
+  C, CAMPS, CFG, DAY, OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
   campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
-  startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, type CtPhone, type PhoneSt, type RepKey,
-} from '@/lib/domain';
+  startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
 import { TOUR } from '@/lib/domain/tour';
 import { go, openProp } from './navigation';
 import { queueSort } from './rep';
@@ -168,7 +167,7 @@ A.viewas = v => { S.user = v as RepKey; go('rep', 'today'); };
 A.reassign = v => {
   const r = v as RepKey, mine = campsOf(r);
   const shared = (x: RepKey) => Number(campsOf(x).some(c => mine.includes(c)));
-  const others = REPS.filter(x => x !== r && DAY[x].st !== 'off').sort((a, b) => shared(b) - shared(a));
+  const others = REPS.filter(x => x !== r && DAY[x]?.st !== 'off').sort((a, b) => shared(b) - shared(a));
   S.modal = { k: 'reassign', r, to: others[0], n: Math.ceil(openOf(r).length / 2) };
 };
 A.rato = v => { S.modal!.to = v; };
@@ -176,7 +175,7 @@ IN.ran = v => { S.modal!.n = Math.max(0, Number(v) || 0); };
 /* Reassign: done by the server (lib/db/work.ts), so the lists stay consistent with every rep's. */
 A.radone = () => {
   const m = S.modal!, from = m.r as RepKey, to = m.to as RepKey;
-  void serverAct({ action: 'reassign', rep: from, to, n: m.n }, r => { S.modal = null; toast(`${r.n} contacts moved to ${PEO[to].n}`); });
+  void serverAct({ action: 'reassign', rep: from, to, n: m.n }, r => { S.modal = null; toast(`${r.n} contacts moved to ${nameOf(to)}`); });
   return false;
 };
 IN.srch = (v, k) => { S.srch[k] = v; firstPages(); };
@@ -184,7 +183,8 @@ IN.srch = (v, k) => { S.srch[k] = v; firstPages(); };
 const firstPages = () => { for (const k of Object.keys(S.pg)) S.pg[k].i = 0; };
 A.pgo = v => { const [k, i] = v.split('|'); (S.pg[k] ||= { i: 0, n: PAGE_SIZES[0] }).i = Math.max(0, Number(i) || 0); };
 A.pgn = v => { const [k, n] = v.split('|'); S.pg[k] = { i: 0, n: PAGE_SIZES.includes(Number(n)) ? Number(n) : PAGE_SIZES[0] }; };
-A.newcamp = () => { S.modal = { k: 'newcamp', n: '', auds: ['pp'], reps: ['may', 'dan'], goal: 1 }; };
+/* A new campaign starts with every active rep: the manager takes out who should not work it. */
+A.newcamp = () => { S.modal = { k: 'newcamp', n: '', auds: ['pp'], reps: [...REPS], goal: 1 }; };
 /* Edit a campaign that is not ended: name, audiences, reps and goal (the same form as New campaign). */
 A.campedit = v => { const c = CAMPS.find(x => x.k === v); if (!c || c.status === 'ended') return; S.modal = { k: 'newcamp', edit: c.k, n: c.n || '', auds: [...c.auds], reps: [...c.reps], goal: c.goal }; };
 A.ncaud = v => { const a: string[] = S.modal!.auds; S.modal!.auds = a.includes(v) ? a.filter(x => x !== v) : a.concat(v); };
@@ -258,22 +258,25 @@ export const pageAct = (k: AppKey) => 'pg_' + k;
 for (const [k] of APPS) A[pageAct(k)] = v => { S.page[k] = v; S.det[k] = null; S.top = true; };
 
 /* ===== WALKTHROUGH ===== */
-const ensureMay = () => { S.user = 'may'; if (DAY.may.st !== 'started') { startDay('may'); } };
-const selMay = (n: string) => { ensureMay(); const c = ctByName(n); S.sel.may = c.k; go('rep', 'today'); S.hl = c.k; };
+/* The walkthrough tells the demo's story (lib/domain/tour.ts) with whoever has the contact in their
+ * list: no rep is named here. */
+const listing = (k: string) => REPS.find(r => DAY[r]?.list.includes(k)) ?? REPS[0];
+const ensureRep = (r: RepKey) => { S.user = r; if (DAY[r] && DAY[r].st !== 'started') startDay(r); };
+const selRep = (n: string) => { const c = ctByName(n), r = listing(c.k); ensureRep(r); S.sel[r] = c.k; go('rep', 'today'); S.hl = c.k; };
 /** The go() of each TOUR step, by index (texts are in lib/domain/tour.ts). */
 export const TOUR_GO: (() => void)[] = [
   () => { go('mgr', 'reports'); },
-  () => { S.user = 'may'; go('rep', 'today'); },
-  () => { selMay('Laura Whitfield'); },
-  () => { selMay('Elena Marsh'); },
-  () => { selMay('Michael Brandt'); },
-  () => { selMay('Henry Okafor'); },
+  () => { S.user = REPS[0] ?? ''; go('rep', 'today'); },
+  () => { selRep('Laura Whitfield'); },
+  () => { selRep('Elena Marsh'); },
+  () => { selRep('Michael Brandt'); },
+  () => { selRep('Henry Okafor'); },
   () => { go('mgr', 'rules'); },
   () => { /* "What phase 2 adds": Calling and AI is locked, the step is told from where the presenter is */ },
 ];
 export const TOUR_MAS: [string, () => void][] = [
   ['Contacts: why each contact is or is not in today’s lists', () => { S.f.ctf = 'all'; go('prp', 'cts'); }],
-  ['Reassign what a rep has not called', () => { go('mgr', 'reports'); A.reassign('dan'); }],
+  ['Reassign what a rep has not called', () => { go('mgr', 'reports'); A.reassign(REPS[1] ?? REPS[0]); }],
   ['905 Arbolada Way: the property record with its three contacts', () => { openProp(PROPS.find(p => p.addr === '905 Arbolada Way')!.k, 'cts'); }],
   ['New campaign', () => { go('mgr', 'camp'); A.newcamp(''); }],
 ];

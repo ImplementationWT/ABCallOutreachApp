@@ -20,7 +20,7 @@ function P2Call() {
         <div className="grid3"><Kv l="Dialed" v="10:14:02 AM" /><Kv l="Answered" v="10:14:11 AM" /><Kv l="Duration" v="4 min 12 s" /></div>
         <div className="mrow mt-[8px]"><Icon n="wave" s={16} /><span>Recording</span><span className="muted ml-auto">Kept according to AB’s rules</span></div>
         <div className="lbl">Transcript (sample)</div>
-        <div className="script max-h-[220px] overflow-auto">{`Rep: Hi Elena, this is Maya with Arzuman Brothers. We are rebuilding in the Palisades and I saw your permit was issued.
+        <div className="script max-h-[220px] overflow-auto">{`Rep: Hi Elena, this is [rep name] with Arzuman Brothers. We are rebuilding in the Palisades and I saw your permit was issued.
 Elena: Yes, finally, in August. We have plans but no builder yet.
 Rep: We do design-build, from plans to construction. Would it help to walk through how we would build yours?
 Elena: Sure. My husband handles the budget, so include him. Email works best, mornings.

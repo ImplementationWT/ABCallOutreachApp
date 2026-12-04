@@ -4,11 +4,10 @@
 import { Fragment } from 'react';
 import type React from 'react';
 import {
-  AUDS, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, PEO, PRI, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
+  AUDS, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, PRI, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
   callsOn, campName, emptyReason, campsOf, ctsOf, demoN, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
   dialable, fullAddr, getClock, historyOf, lastCallOf, isoT, listOf, mOf, openOf, ownerOf, phIdx, priOf, propStatus, relDay,
-  type Contact, type Property, type RepKey,
-} from '@/lib/domain';
+  nameOf, type Contact, type Property, type RepKey,} from '@/lib/domain';
 import { dispatch, inp, on } from '@/lib/state/actions';
 import { dialer } from '@/lib/dialer';
 import { CallLink } from './CallLink';
@@ -32,7 +31,7 @@ export function RepSide() {
   const u = S.user, d = DAY[u], cps = repCamps();
   const fu = myFollowUps(u).filter(c => c.nextAt! > TODAY).length;
   return <Sidebar k="rep" items={[['My day'], ['today', 'My Outbound Dashboard', 'headset', d.st === 'started' ? openOf(u).length : 0], ['fu', 'My follow-ups', 'cal', fu, true], ['calls', 'My calls today', 'list', callsOn(u, TODAY).length, true]]}
-    foot={<><b>{PEO[u].n}</b>{cps.length ? cps.map(c => <Fragment key={c.k}><br />{campName(c)}</Fragment>) : <><br />No active campaign</>}</>} />;
+    foot={<><b>{nameOf(u)}</b>{cps.length ? cps.map(c => <Fragment key={c.k}><br />{campName(c)}</Fragment>) : <><br />No active campaign</>}</>} />;
 }
 
 function RepToday() {
@@ -164,7 +163,7 @@ export function HistList({ pk }: { pk: string }) {
   if (!cl.length && !lead) return <p className="sm muted">No calls yet at this property.</p>;
   return <ul className="tl">
     {lead ? <li className="tg"><span className="d"><Icon n="hand" s={15} /></span><div className="x"><b>{lead.src === 'Inbound' ? 'Inbound call taken by the office' : 'Handed to AB sales'}: {lead.k}</b><br /><span className="muted">{lead.note || ''}</span><time>{fmtDT(lead.at)}</time></div></li> : null}
-    {cl.map(x => <li key={x.id} className={OUT[x.out] ? TL_TONE[OUT[x.out].tone] : ''}><span className="d"><Icon n={OUT[x.out]?.tone === 'b' ? 'vm' : OUT[x.out] && OUT[x.out].group === 'none' ? 'call' : 'msg'} s={15} /></span><div className="x"><b>{C(x.ct).n}: {x.out}</b> <span className="muted">by {PEO[x.rep].n}, {x.ph}</span>{x.note ? <><br />{x.note}</> : null}<time>{fmtDT(x.at)}</time></div></li>)}
+    {cl.map(x => <li key={x.id} className={OUT[x.out] ? TL_TONE[OUT[x.out].tone] : ''}><span className="d"><Icon n={OUT[x.out]?.tone === 'b' ? 'vm' : OUT[x.out] && OUT[x.out].group === 'none' ? 'call' : 'msg'} s={15} /></span><div className="x"><b>{C(x.ct).n}: {x.out}</b> <span className="muted">by {nameOf(x.rep)}, {x.ph}</span>{x.note ? <><br />{x.note}</> : null}<time>{fmtDT(x.at)}</time></div></li>)}
   </ul>;
 }
 function scriptFor(c: Contact, p: Property, u: RepKey) {

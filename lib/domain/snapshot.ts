@@ -10,9 +10,9 @@ import { CAMPS, resetCampaigns, type Campaign } from './campaigns';
 import { OUT, OUTK, setOutcomes, type OutcomeDoc } from './catalogs';
 import { C, CALLS, CTS, LEADS, PROPS, SEQ, SLOT_KEYS, SYNC, resetData, type Call, type Contact, type Lead, type Phone, type PhoneSt, type Property, type SlotState, type SyncEntry } from './data';
 import { TODAY } from './dates';
-import { DAY, resetDays, type DayState } from './engine';
+import { DAY, dayOf, resetDays, type DayState } from './engine';
 import { DAYM, resetDaym } from './metrics';
-import { PEO, type Person, type PersonKey, type RepKey } from './people';
+import { PEO, setPeople, type Person, type PersonKey, type RepKey } from './people';
 import { CFG, resetRules, type Config } from './rules';
 
 export const COLLECTIONS = [
@@ -88,6 +88,8 @@ const strip = <T extends Doc>(d: T, ...keys: string[]) => { const o: Record<stri
 /** Replaces the whole in-memory state with the documents of a snapshot. */
 export function fromDocs(s: Snapshot) {
   setOutcomes(((s.outcomes ?? []) as OutcomeDoc[]).slice().sort((a, b) => a.pos - b.pos).map(d => [d._id, strip(d, 'pos') as unknown as OutcomeDoc]));
+  // The people first: the active reps (REPS) decide whose day is rebuilt
+  setPeople(Object.fromEntries((s.reps as RepDoc[]).map(d => [d._id, strip(d) as Person])));
   resetData(); resetDays(); resetCampaigns(); resetRules(); resetDaym();
   const phones: Record<string, Phone[]> = {};
   for (const p of (s.phone_numbers as PhoneDoc[]).slice().sort((a, b) => a.idx - b.idx)) (phones[p.ct] ||= []).push({ n: p.n, st: p.st });
@@ -104,20 +106,20 @@ export function fromDocs(s: Snapshot) {
   for (const d of (s.call_log as CallDoc[]).slice().sort((a, b) => a._id - b._id)) CALLS.push({ id: d._id, ...strip(d) } as Call);
   for (const d of (s.hand_offs as HandOffDoc[]).slice().sort((a, b) => a.pos - b.pos)) LEADS.push({ k: d._id, ...strip(d, 'pos') } as Lead);
   for (const d of (s.sync_log as SyncDoc[]).slice().sort((a, b) => b._id - a._id)) SYNC.push(strip(d) as SyncEntry);
-  for (const d of s.reps as RepDoc[]) PEO[d._id] = strip(d) as Person;
   const rules = (s.rules as RulesDoc[])[0];
   if (rules) { for (const k of Object.keys(CFG)) delete CFG[k]; Object.assign(CFG, strip(rules)); }
   for (const d of s.daily_metrics as MetricDoc[]) (DAYM[d.day] ||= {} as (typeof DAYM)[string])[d.rep] = { calls: d.calls, con: d.con, conv: d.conv, leads: d.leads };
   // Today's workdays and reservations rebuild DAY and the contacts' `res`
   for (const w of (s.workdays as WorkdayDoc[]).filter(w => w.date === TODAY)) {
-    const d = DAY[w.rep];
+    const d = dayOf(w.rep);
     d.st = w.st; d.batches = w.batches;
     if (w.startedAt) d.startedAt = w.startedAt;
     if (w.endedAt) d.endedAt = w.endedAt;
   }
   for (const r of (s.reservations as ReservationDoc[]).filter(r => r.date === TODAY).sort((a, b) => a.order - b.order)) {
-    DAY[r.rep].list.push(r.ct);
-    if (r.done != null) DAY[r.rep].done[r.ct] = r.done;
+    const d = dayOf(r.rep);
+    d.list.push(r.ct);
+    if (r.done != null) d.done[r.ct] = r.done;
     const c = C(r.ct);
     if (c) c.res = { rep: r.rep, date: r.date };
   }

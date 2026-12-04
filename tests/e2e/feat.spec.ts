@@ -2,6 +2,7 @@
  * Users: maya (rep) and admin. Day: the seed's demo day, Mon Nov 2, 2026 (browser clock fixed). */
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
+import { DEMO_TEAM } from '../../lib/domain/demo';
 import { resetUsers, reseed, withDb } from './db';
 import { runMigrations } from '../../lib/db/migrations';
 import { fixClock } from './targets';
@@ -15,7 +16,7 @@ const token = (user: string) => withDb(db => createSession(db, user));
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   await reseed();
-  await withDb(async db => { await ensureTeamUsers(db); await db.collection('users').updateMany({}, { $set: { mustChange: false } }); });
+  await withDb(async db => { await ensureTeamUsers(db, DEMO_TEAM); await db.collection('users').updateMany({}, { $set: { mustChange: false } }); });
 });
 test.afterAll(async () => { await resetUsers(); await reseed(); });
 

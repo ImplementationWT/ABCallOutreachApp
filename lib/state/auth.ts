@@ -20,7 +20,7 @@ export async function loadMe() {
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the password page is outside the app
   if (me.mustChange) { location.href = '/password?next=' + encodeURIComponent(location.pathname); return; }
   // A rep works as themselves: the rep workspace shows their own list
-  if (isLockedRep(me)) S.user = me.person as RepKey;
+  if (isLockedRep(me)) S.user = (me.person ?? '') as RepKey;
   useMe.setState({ me });
   bump();
 }

@@ -30,10 +30,11 @@ export async function GET() {
 
 type Change = { upsert?: Doc[]; delete?: (string | number)[] };
 /** Collections only some roles may write (the rest change with the reps' daily work). */
-const WRITE_PERM: Partial<Record<CollectionName, Perm>> = { campaigns: 'mgr.manage', rules: 'mgr.manage', reps: 'users.manage' };
+const WRITE_PERM: Partial<Record<CollectionName, Perm>> = { campaigns: 'mgr.manage', rules: 'mgr.manage' };
 /** Written only by the server: call results and the lists (/api/work, /api/allocate, with their
- * property locks) and the outcome catalog (/api/outcomes). The browser never writes reservations. */
-const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations'];
+ * property locks), the outcome catalog (/api/outcomes) and the reps (Users, lib/db/reps.ts). The
+ * browser never writes reservations. */
+const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations', 'reps'];
 const MAX_DOCS = 2000;
 
 /** A contact's hand-off to sales (`handoff`) is written only by the server (lib/db/handoff.ts): a
