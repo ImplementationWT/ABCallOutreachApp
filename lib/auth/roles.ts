@@ -23,10 +23,6 @@ export const ROLES = {
 export type Role = keyof typeof ROLES;
 export const ROLE_KEYS = Object.keys(ROLES) as Role[];
 
-/** People of the engine a user can be linked to (a rep signs in to their own list). */
-export const PEOPLE = ['may', 'dan', 'pri', 'and', 'off'] as const;
-export const REP_PEOPLE = ['may', 'dan', 'pri'] as const;
-
 /** What the browser and the API know about the signed-in user. */
 export type Me = { id: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; mustChange: boolean };
 
@@ -43,11 +39,16 @@ export const isOutreachManager = (me: Pick<Me, 'perms'>) => me.perms.includes('m
 export const VIEW_PERM: Record<string, Perm> = { rep: 'rep.workspace', mgr: 'mgr.view', prp: 'prp.view', p2: 'p2.view' };
 /** The permissions shown and edited in Users (data.view is retired). */
 export const VISIBLE_PERMS = PERMS.filter(p => p[0] !== 'data.view');
+/** A sales rep: Rep Workspace without Outreach Manager. Works only in their own list, and is a rep
+ * of the engine (lib/db/reps.ts creates their person and puts them in the active campaigns). Nobody
+ * is a rep because of a name in the code: only because of these permissions. */
+export const isSalesRep = (u: Pick<Me, 'perms'>) => u.perms.includes('rep.workspace') && !u.perms.includes('mgr.view');
 /** A rep without Outreach Manager works only in their own list. */
-export const isLockedRep = (me: Pick<Me, 'perms' | 'person'>) => !!me.person && (REP_PEOPLE as readonly string[]).includes(me.person) && !me.perms.includes('mgr.view');
-/** Whether a user may act on a rep's list: their own, or any rep's with Outreach Manager (not a locked rep). */
-export const mayActFor = (me: Pick<Me, 'perms' | 'person'>, rep: string) =>
-  (REP_PEOPLE as readonly string[]).includes(rep) && (me.person === rep || (!isLockedRep(me) && me.perms.includes('mgr.view')));
+export const isLockedRep = (me: Pick<Me, 'perms' | 'person'>) => isSalesRep(me);
+/** Whether a user may act on a rep's list: their own, or any rep's with Outreach Manager (not a locked
+ * rep). `reps`: the active reps (lib/db/reps.ts activeReps). */
+export const mayActFor = (me: Pick<Me, 'perms' | 'person'>, rep: string, reps: readonly string[]) =>
+  reps.includes(rep) && (me.person === rep || (!isLockedRep(me) && me.perms.includes('mgr.view')));
 /** Where a user lands after signing in. */
 export function homeOf(me: Pick<Me, 'perms' | 'person'>) {
   if (isLockedRep(me)) return '/rep/today';

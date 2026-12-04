@@ -23,6 +23,7 @@ export type State = {
   det: Partial<Record<AppKey, string | null>>;
   tab: Partial<Record<AppKey, string>>;
   f: Record<string, string | boolean>;
+  /** The rep whose list the Rep Workspace shows: the signed-in rep, or the one a manager opened ('' = none). */
   user: RepKey;
   sel: Partial<Record<RepKey, string | null>>;
   draft: Record<string, Draft>;
@@ -44,7 +45,7 @@ export const PAGE_SIZES = [20, 30, 50];
 export const S: State = {
   view: 'in', page: { rep: 'today', mgr: 'reports', prp: 'props', p2: 'call' }, det: {}, tab: {},
   f: { ctf: 'all', prst: 'all', praud: 'all', script: false, campv: 'today', campaud: 'all' },
-  user: 'may', sel: {}, draft: {}, srch: {}, modal: null, pop: null, hl: null, top: false,
+  user: '', sel: {}, draft: {}, srch: {}, modal: null, pop: null, hl: null, top: false,
   tour: { on: false, i: 0, col: false, list: false, x: null, y: null },
   pg: {},
   loadingMore: false,

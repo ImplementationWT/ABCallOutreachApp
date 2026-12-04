@@ -17,7 +17,8 @@ export const ct = (id: string, p: string, o: Partial<ContactDoc> = {}): ContactD
   dnc: false, supp: false, stop: null, note: '', ...o,
 } as ContactDoc);
 
-export type Case = { props: PropertyDoc[]; contacts: ContactDoc[]; noPhone?: string[]; campaigns?: Doc[]; reservations?: Doc[]; workdays?: Doc[]; rules?: Record<string, unknown> };
+/** reps: the `reps` collection (default: the demo's team, lib/domain/demo.ts). */
+export type Case = { props: PropertyDoc[]; contacts: ContactDoc[]; noPhone?: string[]; campaigns?: Doc[]; reservations?: Doc[]; workdays?: Doc[]; rules?: Record<string, unknown>; reps?: Doc[] };
 
 /** Loads the case. No workdays for today unless given: startNewDay() is then the morning run. */
 export function load(c: Case): Snapshot {
@@ -30,6 +31,7 @@ export function load(c: Case): Snapshot {
   s.reservations = c.reservations ?? [];
   s.workdays = c.workdays ?? [];
   s.call_log = []; s.hand_offs = []; s.sync_log = [];
+  if (c.reps) s.reps = c.reps;
   if (c.rules) s.rules = [{ ...(s.rules[0] as object), ...c.rules } as Doc];
   fromDocs(json(s));
   return s;

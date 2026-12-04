@@ -3,16 +3,17 @@
  * Create users with a role and permissions, change them, deactivate, and reset passwords. Temporary
  * passwords are shown once; the user picks their own at the next sign-in. */
 import { useCallback, useEffect, useState } from 'react';
-import { VISIBLE_PERMS as PERMS, PEOPLE, ROLES, ROLE_KEYS, type Perm, type Role } from '@/lib/auth/roles';
-import { PEO, fmtDT, isoT, type PersonKey } from '@/lib/domain';
+import { VISIBLE_PERMS as PERMS, ROLES, ROLE_KEYS, isSalesRep, type Perm, type Role } from '@/lib/auth/roles';
+import { OFFICE, PEO, fmtDT, isoT, nameOf } from '@/lib/domain';
 import { getMe } from '@/lib/state/auth';
+import { loadState } from '@/lib/state/persist';
 import { toast } from '@/lib/state/store';
 import { Icon, PageHeader, Pill, paged } from '@/components/ui';
 
 type User = { _id: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; active: boolean; mustChange: boolean; locked: boolean; createdAt: string; lastLoginAt: string | null };
 type Form = { id?: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; active: boolean };
 const ROLE_TONE: Record<Role, string> = { admin: 'ink', manager: 'blue', rep: 'green', viewer: '' };
-const personName = (p: string | null) => p ? PEO[p as PersonKey]?.n || p : 'Nobody';
+const personName = (p: string | null) => p ? nameOf(p) : 'Nobody';
 
 async function api(url: string, method = 'GET', body?: unknown) {
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -62,12 +63,13 @@ export function UsersPage() {
       <div className="card"><h3><Icon n="shield" s={16} />Roles</h3>{ROLE_KEYS.map(r => <div key={r} className="mrow"><Pill t={ROLES[r].n} cls={ROLE_TONE[r]} /><span className="sm muted">{PERMS.every(x => (ROLES[r].perms as readonly string[]).includes(x[0])) ? 'Everything' : ROLES[r].perms.filter(p => PERMS.some(x => x[0] === p)).map(p => PERMS.find(x => x[0] === p)![1]).join(', ')}</span></div>)}
         <p className="sm muted mt-[8px]">The role presets the permissions; each user’s permissions can be adjusted one by one.</p></div>
       <div className="card"><h3><Icon n="info" s={16} />Good to know</h3><ul className="sm m-0 pl-[18px]">
-        <li>A user linked to Maya, Daniel or Priya without Outreach Manager works only in that rep’s own list.</li>
+        <li>A Sales rep (Rep Workspace without Outreach Manager) works only in their own list.</li>
         <li>Deactivating a user closes their sessions at once.</li>
-        <li>New sales reps for the allocation engine are added with the team setup; here you link a user to an existing rep.</li>
+        <li>Creating a Sales rep adds them to the allocation at once: they join every active campaign and get contacts from the pool from the next allocation (or with Start Workday today).</li>
+        <li>Deactivating a sales rep takes them out of the lists; their calls and leads keep their name.</li>
       </ul></div>
     </div>
-    {form ? <UserModal form={form} onClose={() => setForm(null)} onSaved={(pw, username) => { setForm(null); if (pw) setSecret({ user: username, password: pw, created: true }); void reload(); }} /> : null}
+    {form ? <UserModal form={form} onClose={() => setForm(null)} onSaved={(pw, username) => { setForm(null); if (pw) setSecret({ user: username, password: pw, created: true }); void reload(); void loadState(true); }} /> : null}
     {secret ? <div className="scrim" onClick={e => { if (e.target === e.currentTarget) setSecret(null); }}><div className="modal" role="dialog" aria-label="Temporary password">
       <div className="mh"><div><b>{secret.created ? 'User created' : 'Password reset'}</b><small>Give this temporary password to {secret.user}. It is not shown again.</small></div><button className="x" onClick={() => setSecret(null)} aria-label="Close"><Icon n="x" s={16} /></button></div>
       <div className="mb"><div className="kv"><small>User</small><b>{secret.user}</b></div><div className="kv mt-[8px]"><small>Temporary password</small><b className="text-[20px] tracking-[.06em]" data-temp-password>{secret.password}</b></div>
@@ -100,8 +102,14 @@ function UserModal({ form: f0, onClose, onSaved }: { form: Form; onClose: () => 
       </div>
       <label className="lbl">Role <em>*</em></label>
       <div className="segs">{ROLE_KEYS.map(r => <button key={r} type="button" className="seg" aria-pressed={f.role === r} onClick={() => set({ role: r, perms: [...ROLES[r].perms] })}>{ROLES[r].n}</button>)}</div>
-      <label className="lbl">Works as (for reps, their own call list)</label>
-      <div className="segs"><button type="button" className="seg" aria-pressed={!f.person} onClick={() => set({ person: null })}>Nobody</button>{PEOPLE.filter(p => p !== 'off').map(p => <button key={p} type="button" className="seg" aria-pressed={f.person === p} onClick={() => set({ person: p })}>{PEO[p].n}</button>)}</div>
+      {isSalesRep(f) ? <>
+        <label className="lbl">Call list</label>
+        <p className="sm muted m-0" data-rep-auto>A sales rep gets their own call list automatically: they join every active campaign and receive contacts from the pool from the next allocation.</p>
+      </> : <>
+        <label className="lbl">Shown as</label>
+        {/* Not a sales rep: optionally the person the data shows for them (the manager); reps are linked automatically */}
+        <div className="segs"><button type="button" className="seg" aria-pressed={!f.person} onClick={() => set({ person: null })}>Nobody</button>{Object.keys(PEO).filter(p => !PEO[p].rep && p !== OFFICE).map(p => <button key={p} type="button" className="seg" aria-pressed={f.person === p} onClick={() => set({ person: p })}>{nameOf(p)}</button>)}</div>
+      </>}
       <label className="lbl">Permissions</label>
       <div className="tchips">{PERMS.map(([p, n, d]) => <button key={p} type="button" className="tchip" title={d} aria-pressed={f.perms.includes(p)} onClick={() => togglePerm(p)} data-perm={p}>{n}</button>)}</div>
       {edit ? <><label className="lbl">Access</label><div className="segs"><button type="button" className="seg" aria-pressed={f.active} onClick={() => set({ active: true })}>Active</button><button type="button" className="seg" aria-pressed={!f.active} onClick={() => set({ active: false })}>Deactivated</button></div></> : null}

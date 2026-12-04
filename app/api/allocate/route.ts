@@ -3,6 +3,7 @@ import { allocateMore, allocateMorning, allocateStart } from '@/lib/db/allocate'
 import { LOCAL_TIME } from '@/lib/db/server-state';
 import { requirePerm, forbidden } from '@/lib/auth/session';
 import { mayActFor } from '@/lib/auth/roles';
+import { activeReps } from '@/lib/db/reps';
 import type { RepKey } from '@/lib/domain';
 
 /* POST /api/allocate { kind: 'morning' | 'start' | 'more', now: 'YYYY-MM-DDTHH:MM' (the browser's local time), rep? }
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     if (body.kind === 'morning') return Response.json(await allocateMorning(db, body.now));
     if (body.kind === 'more' || body.kind === 'start') {
       const rep = String(body.rep) as RepKey;
-      if (!mayActFor({ perms: a.user.perms, person: a.user.person ?? null }, rep)) return forbidden();
+      if (!mayActFor({ perms: a.user.perms, person: a.user.person ?? null }, rep, await activeReps(db))) return forbidden();
       return Response.json(await (body.kind === 'start' ? allocateStart : allocateMore)(db, body.now, rep));
     }
     return Response.json({ error: 'Unknown kind' }, { status: 400 });

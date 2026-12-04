@@ -6,7 +6,7 @@ import { audsOf, campsOf } from './campaigns';
 import { OUT, PRANK, ST_RANK, isNoOut, type Pri, type Status } from './catalogs';
 import { C, CALLS, CTS, LEADS, P, SEQ, ctsOf, slotsOf, syncLog, type Call, type Contact, type Property } from './data';
 import { Dx, T0, TODAY, addBiz, addDays, fmtD, fmtS, fmtT, fmtWD, getClock, iso, isoT, nowT } from './dates';
-import { PEO, REPS, type PersonKey, type RepKey } from './people';
+import { REPS, nameOf, type PersonKey, type RepKey } from './people';
 import { CFG, demoN } from './rules';
 
 /* Past call: writes the log and the contact state */
@@ -45,15 +45,16 @@ export type DayState = {
  * a property locked by another rep is never offered, even if this state does not show its reservation. */
 export const PLOCK: Record<string, RepKey> = {};
 export const setLocks = (locks: Record<string, RepKey>) => { for (const k of Object.keys(PLOCK)) delete PLOCK[k]; Object.assign(PLOCK, locks); };
-export const DAY: Record<RepKey, DayState> = {
-  may: { st: 'reserved', list: [], done: {}, batches: [] },
-  dan: { st: 'reserved', list: [], done: {}, batches: [] },
-  pri: { st: 'reserved', list: [], done: {}, batches: [] },
-};
-/** Every rep back to a reserved, empty day. */
+/** Today, by rep: one entry per active rep (REPS), plus any other rep the day's data mentions. */
+export const DAY: Record<RepKey, DayState> = {};
+const freshDay = (): DayState => ({ st: 'reserved', list: [], done: {}, batches: [] });
+/** Every active rep back to a reserved, empty day (call after setPeople). */
 export function resetDays() {
-  for (const r of Object.keys(DAY) as RepKey[]) DAY[r] = { st: 'reserved', list: [], done: {}, batches: [] };
+  for (const r of Object.keys(DAY)) delete DAY[r];
+  for (const r of REPS) DAY[r] = freshDay();
 }
+/** The rep's day, created empty when the rep has none yet (a rep added or deactivated today). */
+export const dayOf = (rep: RepKey) => (DAY[rep] ||= freshDay());
 /** Has a number that can be dialed. A contact without any phone (none in phone_numbers) is on hold and
  * never allocated; once a number is added it comes into the allocation with no other change. */
 export const callable = (c: Contact) => c.phones.some(x => x.st !== 'bad');
@@ -96,7 +97,7 @@ export function elig(c: Contact, ignoreRes?: boolean): Elig {
   if (!callable(c)) return { ok: false, k: 'hold', why: 'On hold: needs a new number', tone: 'amber' };
   if (onHold(c)) return { ok: false, k: 'max', why: `On hold: ${c.att} attempts (max ${CFG.maxAtt})`, tone: 'amber' };
   if (c.nextAt && c.nextAt > TODAY) return { ok: false, k: 'due', why: 'Not due until ' + fmtWD(c.nextAt), tone: '' };
-  if (!ignoreRes && c.res && c.res.date === TODAY) return { ok: true, k: 'res', why: 'Reserved for ' + PEO[c.res.rep].n + ' today', tone: 'blue', pri: priOf(c) };
+  if (!ignoreRes && c.res && c.res.date === TODAY) return { ok: true, k: 'res', why: 'Reserved for ' + nameOf(c.res.rep) + ' today', tone: 'blue', pri: priOf(c) };
   return { ok: true, k: 'pool', why: 'Eligible today', tone: 'green', pri: priOf(c) };
 }
 export function propStatus(p: Property): Status {
@@ -300,7 +301,7 @@ export function saveOutcome(ck: string, rep: RepKey, out: string, note: string, 
     p.lead = 'L-' + (SEQ.lead++);
     LEADS.unshift({ k: p.lead, prop: p.k, ct: c.k, rep, at, out, note, src: 'Outbound', fresh: true });
     sibs.forEach(x => { x.stop = { why: 'Property handed to sales', by: c.k }; });
-    syncLog('AB Leads', p.addr, `New Potential Lead ${p.lead} from ${PEO[rep].n}, with ${CALLS.filter(x => ctsOf(p.k).some(y => y.k === x.ct)).length} calls of history`);
+    syncLog('AB Leads', p.addr, `New Potential Lead ${p.lead} from ${nameOf(rep)}, with ${CALLS.filter(x => ctsOf(p.k).some(y => y.k === x.ct)).length} calls of history`);
   } else if (isNoOut(out)) {
     sibs.forEach(x => { x.stop = { why: `${c.n} said ${out}`, by: c.k }; });
     if (d.started) p.started = 'Yes';

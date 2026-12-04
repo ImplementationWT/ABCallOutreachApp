@@ -3,7 +3,7 @@
  * user menu (Walkthrough, change password, dark mode). The app tabs moved to the sidebar (AppSwitcher). */
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { PEO, type PersonKey } from '@/lib/domain';
+import { PEO, initialsOf, type PersonKey } from '@/lib/domain';
 import { routeOf } from '@/lib/state/navigation';
 import { getMe, useMe } from '@/lib/state/auth';
 import { EMP0, S, brand, bump, store, useApp } from '@/lib/state/store';
@@ -15,9 +15,9 @@ const noop = () => () => {};
 /** The person shown in the avatar: the rep whose list is open, else the signed-in user's person (the
  * artifact showed Andrew outside the Rep Workspace). */
 function whoNow(view: string) {
-  if (view === 'rep') return S.user;
+  if (view === 'rep') return S.user || null;
   const p = getMe()?.person;
-  return (p && p in PEO ? p : 'and') as PersonKey;
+  return (p && p in PEO ? p : null) as PersonKey | null;
 }
 
 export function TopBar() {
@@ -35,7 +35,7 @@ export function TopBar() {
   const me0 = useMe(s => s.me), me = mounted ? me0 : null;
   // The stored company name only after hydration too: the server always renders the default
   const emp = mounted ? brand.emp : EMP0;
-  const w = whoNow(view), p = PEO[w];
+  const w = whoNow(view), p = w ? PEO[w] : undefined;
   const de = mounted ? document.documentElement : null;
   const dark = !!de && (de.dataset.theme === 'dark' || (!de.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches));
 
@@ -68,11 +68,10 @@ export function TopBar() {
           {/* Before hydration ends nothing here depends on state: the server's S is shared between
               requests, so its rep or person could differ from the browser's */}
           {!mounted ? <span className="av" aria-hidden="true" />
-            : me && !me.person && view !== 'rep'
-              ? <span className="av" title={me.name}>{me.name.split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()}</span>
-              : <Avatar k={w} />}
+            : w && p ? <Avatar k={w} />
+              : me ? <span className="av" title={me.name}>{initialsOf(me.name)}</span> : <span className="av" aria-hidden="true" />}
           {/* Whose account this is: the signed-in user's name, and their role below */}
-          {me ? <div className="me-id" data-me><b>{me.name}</b><small>{ROLES[me.role].n}</small></div> : mounted ? <div className="me-id"><b>{p.n}</b><small>{p.r}</small></div> : <div className="me-id" aria-hidden="true" />}
+          {me ? <div className="me-id" data-me><b>{me.name}</b><small>{ROLES[me.role].n}</small></div> : mounted && p ? <div className="me-id"><b>{p.n}</b><small>{p.r}</small></div> : <div className="me-id" aria-hidden="true" />}
         </UserMenu>
       </div>
     </header>

@@ -1,6 +1,7 @@
 /* Users, roles and permissions: the team users, a rep's limits, Andrew's Users section. */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { ensureTeamUsers } from '../../lib/db/auth-core';
+import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
+import { DEMO_TEAM } from '../../lib/domain/demo';
 import { resetAdmin, resetUsers, reseed, withDb } from './db';
 import { fixClock } from './targets';
 
@@ -26,7 +27,7 @@ async function signIn(browser: Browser, user: string, pw: string, newPw?: string
 }
 
 test('team users: Andrew manages, Maya works her own list only', async ({ browser }) => {
-  const created = await withDb(db => ensureTeamUsers(db));
+  const created = await withDb(db => ensureTeamUsers(db, DEMO_TEAM));
   expect(created.map(u => `${u.username}:${u.role}`)).toEqual(['andrew:manager', 'maya:rep', 'daniel:rep', 'priya:rep']);
   const pw = Object.fromEntries(created.map(u => [u.username, u.password]));
 
@@ -107,4 +108,54 @@ test('team users: Andrew manages, Maya works her own list only', async ({ browse
   await again.locator('#password').fill('harut-own-pass1');
   await again.locator('form button', { hasText: 'Sign in' }).click();
   await expect(again.locator('.login [role=alert]')).toHaveText('This user is deactivated. Ask your manager');
+});
+
+/* feat/dynamic-reps: a rep is created in Users, never in the code. */
+test('a new Sales rep: created in Users, joins every active campaign and gets contacts at once; deactivated, leaves the lists', async ({ browser }) => {
+  const token = await withDb(db => createSession(db, 'admin'));
+  const admin = await browser.newPage({ storageState: { cookies: [{ name: 'ab_session', value: token, domain: 'localhost', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }], origins: [] } });
+  await fixClock(admin);
+  await admin.goto('/mgr/users'); await admin.waitForLoadState('networkidle');
+  await admin.locator('button', { hasText: 'New user' }).click();
+  await admin.locator('#u-name').fill('Jane Newrep');
+  await admin.locator('#u-username').fill('jnew');
+  await admin.locator('.modal .seg', { hasText: 'Sales rep' }).click();
+  await expect(admin.locator('.modal [data-rep-auto]')).toContainText('join every active campaign');
+  await admin.locator('.modal button', { hasText: 'Create user' }).click();
+  const pw = (await admin.locator('[data-temp-password]').textContent())!;
+  await admin.locator('.modal button', { hasText: 'Done' }).click();
+
+  // The rep exists, linked to the user, in every active campaign
+  const db0 = await withDb(async db => ({
+    user: await db.collection('users').findOne({ _id: 'jnew' as never }),
+    rep: await db.collection('reps').findOne({ _id: 'jnew' as never }),
+    camps: await db.collection('campaigns').find({ status: 'active' }).toArray(),
+  }));
+  expect(db0.user).toMatchObject({ role: 'rep', person: 'jnew' });
+  expect(db0.rep).toMatchObject({ n: 'Jane Newrep', i: 'JN', r: 'Sales rep', rep: true, active: true });
+  expect(db0.camps.length).toBeGreaterThan(0);
+  for (const c of db0.camps) expect(c.reps, String(c._id)).toContain('jnew');
+
+  // She signs in, chooses her password, starts her day and gets contacts from the pool
+  const jane = await signIn(browser, 'jnew', pw, 'jane-own-pass1');
+  await expect(jane).toHaveURL(/\/rep\/today$/);
+  await expect(jane.locator('.me b')).toHaveText('Jane Newrep');
+  await jane.locator('[data-act=startday]').click();
+  await expect(jane.locator('#toast')).toContainText(/Workday started: \d+ contacts for today/);
+  const mine = await withDb(db => db.collection('reservations').countDocuments({ rep: 'jnew' }));
+  expect(mine).toBeGreaterThan(0);
+
+  // The manager sees her in Reports
+  await admin.goto('/mgr/reports'); await admin.waitForLoadState('networkidle');
+  await expect(admin.locator('[data-rep-card="jnew"]')).toContainText('Jane Newrep');
+
+  // Deactivated: her rep stops being active and leaves the lists; her user cannot sign in
+  await admin.goto('/mgr/users'); await admin.waitForLoadState('networkidle');
+  await admin.locator('tr[data-user="jnew"] button', { hasText: 'Edit' }).click();
+  await admin.locator('.modal .seg', { hasText: 'Deactivated' }).click();
+  await admin.locator('.modal button', { hasText: 'Save' }).click();
+  await expect(admin.locator('tr[data-user="jnew"]')).toContainText('Deactivated');
+  expect(await withDb(db => db.collection('reps').findOne({ _id: 'jnew' as never }))).toMatchObject({ rep: true, active: false });
+  await admin.goto('/mgr/reports'); await admin.waitForLoadState('networkidle');
+  await expect(admin.locator('[data-rep-card="jnew"]')).toHaveCount(0);
 });

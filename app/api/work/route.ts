@@ -5,7 +5,8 @@ import { appUrlOf, deliver, type HandoffJob } from '@/lib/db/handoff';
 import { endWorkday, reactivateContact, reassign, reopenWorkday, retryHandoff, saveResult } from '@/lib/db/work';
 import { HttpError, LOCAL_TIME } from '@/lib/db/server-state';
 import { forbidden, requirePerm } from '@/lib/auth/session';
-import { REP_PEOPLE, isOutreachManager, mayActFor } from '@/lib/auth/roles';
+import { isOutreachManager, mayActFor } from '@/lib/auth/roles';
+import { activeReps } from '@/lib/db/reps';
 import type { RepKey } from '@/lib/domain';
 
 /* POST /api/work { action, rep, now: 'YYYY-MM-DDTHH:MM' (the browser's local time), ... }
@@ -38,7 +39,8 @@ export async function POST(req: Request) {
       if (!isOutreachManager(a.user)) return forbidden();
       return withHandoff(db, await retryHandoff(db, now, String(b.ct ?? ''), appUrlOf(req)));
     }
-    if (!mayActFor(me, rep)) return forbidden();
+    const reps = await activeReps(db);
+    if (!mayActFor(me, rep, reps)) return forbidden();
     switch (b.action) {
       case 'save': return withHandoff(db, await saveResult(db, now, rep, { ct: String(b.ct ?? ''), out: String(b.out ?? ''), note: typeof b.note === 'string' ? b.note : '', fu: typeof b.fu === 'string' ? b.fu : null, key: typeof b.key === 'string' ? b.key : undefined, ph: b.ph == null ? null : Number(b.ph) }, appUrlOf(req)));
       case 'endday': return Response.json(await endWorkday(db, now, rep));
@@ -46,7 +48,7 @@ export async function POST(req: Request) {
       case 'reassign': {
         if (!a.user.perms.includes('mgr.manage')) return forbidden();
         const to = String(b.to ?? '') as RepKey;
-        if (!(REP_PEOPLE as readonly string[]).includes(to)) return Response.json({ error: 'Unknown rep' }, { status: 400 });
+        if (!reps.includes(to)) return Response.json({ error: 'Unknown rep' }, { status: 400 });
         return Response.json(await reassign(db, now, rep, to, Math.max(0, Number(b.n) || 0)));
       }
       default: return Response.json({ error: 'Unknown action' }, { status: 400 });

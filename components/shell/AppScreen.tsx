@@ -12,6 +12,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { APP_FASE, S, bump, useApp, type AppKey } from '@/lib/state/store';
 import { PhaseBanner } from '@/components/ui';
+import { DAY, REPS } from '@/lib/domain';
 import { RepSide, RepPages } from '@/components/rep';
 import { MgrSide, MgrPages } from '@/components/mgr';
 import { PrpSide, PrpPages, PrpRecord } from '@/components/prp';
@@ -29,6 +30,10 @@ export const VIEWS: Record<AppKey, View> = {
 };
 
 function renderApp(k: AppKey) {
+  // The Rep Workspace shows one rep's list: without an active rep there is nothing to show
+  if (k === 'rep' && !(S.user && DAY[S.user])) return <div className="op"><div className="empty" data-no-rep>
+    {REPS.length ? 'This user is not a sales rep: open a rep’s list from Reports.' : 'There are no sales reps yet. Create one in Outreach Manager → Users with the Sales rep role.'}
+  </div></div>;
   const vw = VIEWS[k];
   let body: React.ReactNode;
   const det = S.det[k];

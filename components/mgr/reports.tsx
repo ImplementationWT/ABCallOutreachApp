@@ -9,9 +9,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  CTS, DAY, P, PEO, REPS, REPORT_METRICS, TODAY, appCallSource, campsName, dailyReport, dailySeries, docOf, dupCheck, elig, first, fmtRate, fmtS, fmtT, fmtWD, listOf, openOf, ownerOf, pacificDay, trend,
-  type ReportKey, type ReportMetrics, type RepKey,
-} from '@/lib/domain';
+  CTS, DAY, P, REPS, REPORT_METRICS, TODAY, appCallSource, campsName, dailyReport, dailySeries, docOf, dupCheck, elig, first, fmtRate, fmtS, fmtT, fmtWD, listOf, openOf, ownerOf, pacificDay, trend,
+  nameOf, type ReportKey, type ReportMetrics, type RepKey,} from '@/lib/domain';
 import { on } from '@/lib/state/actions';
 import { S } from '@/lib/state/store';
 import { Avatar, Bar, DateField, Icon, KPI_GRID, PageHeader, Pill } from '@/components/ui';
@@ -26,7 +25,7 @@ function RepToday({ r }: { r: RepKey }) {
   const own = listOf(r).filter(c => ownerOf(c) === r).length;
   const st = d.st === 'off' ? <Pill t="Off today" /> : d.st === 'started' ? <Pill t={'Calling since ' + fmtT(d.startedAt!)} cls="green dot" /> : d.st === 'ended' ? <Pill t={'Ended ' + fmtT(d.endedAt!)} cls="ink" /> : <Pill t="Not started" cls="amber dot" />;
   return <div className={`repc ${d.st === 'off' ? 'off' : ''}`} data-rep-card={r}>
-    <div className="h"><Avatar k={r} /><div><b>{PEO[r].n}</b><small>{campsName(r) || 'No active campaign'}</small></div><span className="r">{st}</span></div>
+    <div className="h"><Avatar k={r} /><div><b>{nameOf(r)}</b><small>{campsName(r) || 'No active campaign'}</small></div><span className="r">{st}</span></div>
     <div className="sm flex justify-between repc-prog"><span>{dn} of {all} documented</span><span className="muted">{own} own follow-up{own === 1 ? '' : 's'}</span></div><Bar n={dn} d={all} />
     <div className="foot"><button className="btn sec sm" {...on('replist', r)}><Icon n="list" s={14} />See list</button><button className="btn sec sm" {...on('reassign', r)} disabled={!openOf(r).length}><Icon n="shuffle" s={14} />Reassign</button><button className="btn ghost sm" {...on('viewas', r)}>Open as {first(r)}</button></div>
   </div>;
@@ -70,7 +69,7 @@ function NumbersTable({ head, rows }: { head: string[]; rows: (string | number)[
   </tbody></table></details>;
 }
 const repTip = (rep: RepKey, m: ReportMetrics, prev: ReportMetrics, prevDay: string) => ({
-  title: PEO[rep].n,
+  title: nameOf(rep),
   rows: [...REPORT_METRICS.map(x => ({ v: val(m, x.k), l: x.n })), { v: `${val(prev, 'calls')} calls, ${val(prev, 'leads')} leads`, l: `on ${fmtS(prevDay)}` }],
 });
 
@@ -92,13 +91,13 @@ function CallsByRep({ rows, prevDay }: { rows: { rep: RepKey; m: ReportMetrics; 
   };
   return <div className="card vcard" data-chart="calls-by-rep"><h3><Icon n="chart" s={16} />Calls by rep, by result</h3><Legend items={STAGES} />
     <div className="vbox" ref={box} onPointerLeave={() => setTip(null)}>
-      {sorted.map(r => { const st = stagesOf(r.m); return <div key={r.rep} className="vrow" data-rep={r.rep} tabIndex={0} onPointerMove={e => show(e, r)} onFocus={e => show(e, r)} onBlur={() => setTip(null)} aria-label={`${PEO[r.rep].n}: ${REPORT_METRICS.map(x => `${x.n} ${val(r.m, x.k)}`).join(', ')}`}>
-        <span className="vlbl"><Avatar k={r.rep} sm />{PEO[r.rep].n}</span>
+      {sorted.map(r => { const st = stagesOf(r.m); return <div key={r.rep} className="vrow" data-rep={r.rep} tabIndex={0} onPointerMove={e => show(e, r)} onFocus={e => show(e, r)} onBlur={() => setTip(null)} aria-label={`${nameOf(r.rep)}: ${REPORT_METRICS.map(x => `${x.n} ${val(r.m, x.k)}`).join(', ')}`}>
+        <span className="vlbl"><Avatar k={r.rep} sm />{nameOf(r.rep)}</span>
         <span className="vtrack"><span className="vstack" style={{ width: `${(r.m.calls / max) * 100}%` }}>{st.map((n, i) => n ? <i key={i} style={{ flexGrow: n, background: `var(${STAGES[i][1]})` }} /> : null)}</span><b className="vval">{r.m.calls}</b></span>
       </div>; })}
       <Tooltip tip={tip} />
     </div>
-    <NumbersTable head={['Rep', ...STAGES.map(s => s[0]), 'Calls Made']} rows={sorted.map(r => [PEO[r.rep].n, ...stagesOf(r.m), r.m.calls])} />
+    <NumbersTable head={['Rep', ...STAGES.map(s => s[0]), 'Calls Made']} rows={sorted.map(r => [nameOf(r.rep), ...stagesOf(r.m), r.m.calls])} />
   </div>;
 }
 
@@ -152,13 +151,13 @@ function RatesByRep({ rows, prevDay }: { rows: { rep: RepKey; m: ReportMetrics; 
   };
   return <div className="card vcard" data-chart="rates-by-rep"><h3><Icon n="target" s={16} />Conversion rates by rep</h3><Legend items={RATES.map(([, l, c]) => [l, c])} />
     <div className="vbox" ref={box} onPointerLeave={() => setTip(null)}>
-      {rows.map(r => <div key={r.rep} className="vrow two" data-rep={r.rep} tabIndex={0} onPointerMove={e => show(e, r)} onFocus={e => show(e, r)} onBlur={() => setTip(null)} aria-label={`${PEO[r.rep].n}: ${RATES.map(([k, l]) => `${l} ${val(r.m, k)}`).join(', ')}`}>
-        <span className="vlbl"><Avatar k={r.rep} sm />{PEO[r.rep].n}</span>
+      {rows.map(r => <div key={r.rep} className="vrow two" data-rep={r.rep} tabIndex={0} onPointerMove={e => show(e, r)} onFocus={e => show(e, r)} onBlur={() => setTip(null)} aria-label={`${nameOf(r.rep)}: ${RATES.map(([k, l]) => `${l} ${val(r.m, k)}`).join(', ')}`}>
+        <span className="vlbl"><Avatar k={r.rep} sm />{nameOf(r.rep)}</span>
         <span className="vzbars">{RATES.map(([k, , c]) => <span key={k} className="vtrack"><span className="vbar" style={{ width: `${Math.round(((r.m[k] as number | null) ?? 0) * 100)}%`, background: `var(${c})` }} /><b className="vval">{val(r.m, k)}</b></span>)}</span>
       </div>)}
       <Tooltip tip={tip} />
     </div>
-    <NumbersTable head={['Rep', 'Dial to Connect', 'Connect to Lead']} rows={rows.map(r => [PEO[r.rep].n, val(r.m, 'd2c'), val(r.m, 'c2l')])} />
+    <NumbersTable head={['Rep', 'Dial to Connect', 'Connect to Lead']} rows={rows.map(r => [nameOf(r.rep), val(r.m, 'd2c'), val(r.m, 'c2l')])} />
   </div>;
 }
 

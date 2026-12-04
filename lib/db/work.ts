@@ -3,7 +3,7 @@ import 'server-only';
  * and the manager's Reassign. Each one is checked against the database (the contact must be in that
  * rep's list today) and runs in the same lock as the allocation (lib/db/server-state.ts). */
 import type { Db } from 'mongodb';
-import { C, CALLS, DAY, LEADS, OUT, P, PEO, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
+import { C, CALLS, DAY, LEADS, OFFICE, OUT, P, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, nameOf, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
 import { isSending, type HandoffJob } from './handoff';
 import { HttpError, withState } from './server-state';
 
@@ -62,7 +62,7 @@ export const retryHandoff = (db: Db, now: string, ct: string, appUrl = '') => wi
   if (!h) throw new HttpError(404, 'This contact was not handed off to sales');
   if (hasDeal(h)) throw new HttpError(409, 'This contact already has a deal in monday');
   if (isSending(personOf(c).k, c.prop)) throw new HttpError(409, 'It is being sent right now');
-  const rep = (h.rep ?? c.rep ?? 'off') as PersonKey, out = h.out ?? c.out ?? '';
+  const rep = (h.rep ?? c.rep ?? OFFICE) as PersonKey, out = h.out ?? c.out ?? '';
   const at = LEADS.find(l => l.k === h.lead)?.at ?? c.lastAt ?? now;
   setHandoff(c, { ...h, st: 'pending', at: nowPT(), err: null, tries: 0 });
   return { ok: true as const, handoff: { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead: h.lead ?? null, appUrl }) } };
@@ -83,7 +83,7 @@ export const reopenWorkday = (db: Db, now: string, rep: RepKey) => withState(db,
 export const reassign = (db: Db, now: string, from: RepKey, to: RepKey, n: number) => withState(db, now, () => {
   if (from === to) throw new HttpError(400, 'Pick another rep');
   const moved = reassignOpen(from, to, n);
-  syncLog('Fire Rebuild Contacts', 'Reassign', `${moved} contacts moved from ${PEO[from].n} to ${PEO[to].n}`);
+  syncLog('Fire Rebuild Contacts', 'Reassign', `${moved} contacts moved from ${nameOf(from)} to ${nameOf(to)}`);
   return { ok: true, n: moved };
 });
 

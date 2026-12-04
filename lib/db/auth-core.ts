@@ -6,7 +6,8 @@
 import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Db } from 'mongodb';
-import { ALL_PERMS, PEOPLE, ROLES, ROLE_KEYS, type Me, type Perm, type Role } from '../auth/roles';
+import { ALL_PERMS, ROLES, ROLE_KEYS, type Me, type Perm, type Role } from '../auth/roles';
+import { syncRep } from './reps';
 import { MIN_PASSWORD } from './auth-rules';
 
 export { MIN_PASSWORD };
@@ -48,19 +49,11 @@ export const AUTH_SCHEMAS = {
   users: { bsonType: 'object', required: ['_id', 'username', 'name', 'password', 'role', 'perms', 'active', 'mustChange', 'failed', 'createdAt', 'updatedAt'], properties: {
     _id: str, username: { bsonType: 'string', pattern: '^[a-z0-9._-]{2,32}$' }, name: { bsonType: 'string', minLength: 1 },
     password: { bsonType: 'string', pattern: '^scrypt\\$' }, role: { enum: ROLE_KEYS }, perms: { bsonType: 'array', items: { enum: ALL_PERMS } },
-    person: { enum: [...PEOPLE, null] }, active: { bsonType: 'bool' }, mustChange: { bsonType: 'bool' }, failed: { bsonType: 'number' },
+    person: { bsonType: ['string', 'null'] }, active: { bsonType: 'bool' }, mustChange: { bsonType: 'bool' }, failed: { bsonType: 'number' },
     lockedUntil: { bsonType: ['date', 'null'] }, createdAt: { bsonType: 'date' }, updatedAt: { bsonType: 'date' }, lastLoginAt: { bsonType: ['date', 'null'] } } },
   sessions: { bsonType: 'object', required: ['_id', 'user', 'createdAt', 'expiresAt'], properties: {
     _id: str, user: str, createdAt: { bsonType: 'date' }, expiresAt: { bsonType: 'date' } } },
 };
-
-/** The four people of the demo, as users. Created (with a temporary password) by ensureTeamUsers. */
-export const TEAM: { username: string; name: string; role: Role; person: string }[] = [
-  { username: 'andrew', name: 'Andrew Vaitkevicius', role: 'manager', person: 'and' },
-  { username: 'maya', name: 'Maya Torres', role: 'rep', person: 'may' },
-  { username: 'daniel', name: 'Daniel Brooks', role: 'rep', person: 'dan' },
-  { username: 'priya', name: 'Priya Shah', role: 'rep', person: 'pri' },
-];
 
 /** Creates users and sessions (validators, TTL), updates older user documents to the current shape
  * and creates the admin user if it is missing. resetAdmin: default password and every session closed. */
@@ -89,10 +82,11 @@ export async function ensureAuth(db: Db, { resetAdmin = false } = {}) {
   }
 }
 
-/** Creates the users of TEAM that do not exist yet. Returns their temporary passwords (shown once). */
-export async function ensureTeamUsers(db: Db) {
+/** Creates the users of a team (the demo's, lib/domain/demo.ts) that do not exist yet. Returns their
+ * temporary passwords (shown once). */
+export async function ensureTeamUsers(db: Db, team: { username: string; name: string; role: Role; person: string }[]) {
   const created: { username: string; name: string; role: Role; password: string }[] = [];
-  for (const t of TEAM) {
+  for (const t of team) {
     if (await db.collection<UserDoc>('users').findOne({ username: t.username })) continue;
     const r = await createUser(db, { ...t, perms: [...ROLES[t.role].perms] });
     if (r.ok) created.push({ username: t.username, name: t.name, role: t.role, password: r.password });
@@ -163,6 +157,10 @@ const clean = (perms: unknown): Perm[] => Array.isArray(perms) ? ALL_PERMS.filte
 export async function listUsers(db: Db) {
   return (await db.collection<UserDoc>('users').find({}).sort({ createdAt: 1 }).toArray()).map(view);
 }
+/** A person a user can be linked to: one that exists in `reps`, else nobody. */
+async function personOf(db: Db, p: string | null | undefined) {
+  return p && (await db.collection('reps').findOne({ _id: p as never })) ? p : null;
+}
 export async function createUser(db: Db, input: UserInput): Promise<{ ok: true; user: UserView; password: string } | { ok: false; error: string }> {
   const username = String(input.username || '').trim().toLowerCase();
   const name = String(input.name || '').trim();
@@ -170,12 +168,15 @@ export async function createUser(db: Db, input: UserInput): Promise<{ ok: true; 
   if (!/^[a-z0-9._-]{2,32}$/.test(username)) return { ok: false, error: 'The user name needs 2 to 32 characters: letters, numbers, dot, dash or underscore' };
   if (!name) return { ok: false, error: 'Write the person’s name' };
   if (!role) return { ok: false, error: 'Pick a role' };
-  const person = input.person && (PEOPLE as readonly string[]).includes(input.person) ? input.person : null;
+  const person = await personOf(db, input.person);
   const users = db.collection<UserDoc>('users');
   if (await users.findOne({ username })) return { ok: false, error: `The user name "${username}" is taken` };
   const password = tempPassword(), now = new Date();
   const doc: UserDoc = { _id: username, username, name, password: await hashPassword(password), role, perms: input.perms ? clean(input.perms) : [...ROLES[role].perms], person, active: true, mustChange: true, failed: 0, lockedUntil: null, createdAt: now, updatedAt: now, lastLoginAt: null };
   await users.insertOne(doc);
+  // A sales rep gets their rep person and enters the active campaigns (lib/db/reps.ts)
+  const linked = await syncRep(db, doc);
+  if (linked !== doc.person) { doc.person = linked; await users.updateOne({ _id: username }, { $set: { person: linked } }); }
   return { ok: true, user: view(doc), password };
 }
 /** Changes name, role, permissions, linked person or active. `by` is the manager making the change. */
@@ -187,7 +188,7 @@ export async function updateUser(db: Db, id: string, input: UserInput, by: strin
   if (input.name !== undefined) { const n = String(input.name).trim(); if (!n) return { ok: false, error: 'Write the person’s name' }; set.name = n; }
   if (input.role !== undefined) { if (!ROLE_KEYS.includes(input.role)) return { ok: false, error: 'Pick a role' }; set.role = input.role; }
   if (input.perms !== undefined) set.perms = clean(input.perms);
-  if (input.person !== undefined) set.person = input.person && (PEOPLE as readonly string[]).includes(input.person) ? input.person : null;
+  if (input.person !== undefined) set.person = await personOf(db, input.person);
   if (input.active !== undefined) set.active = !!input.active;
   const after = { ...u, ...set };
   if (id === by && (!after.active || !after.perms.includes('users.manage'))) return { ok: false, error: 'You cannot take away your own access to Users or deactivate yourself' };
@@ -195,6 +196,8 @@ export async function updateUser(db: Db, id: string, input: UserInput, by: strin
     const others = await users.countDocuments({ _id: { $ne: id }, active: true, perms: 'users.manage' });
     if (!others) return { ok: false, error: 'At least one active user must keep access to Users' };
   }
+  const linked = await syncRep(db, after);
+  if (linked !== after.person) set.person = after.person = linked;
   await users.updateOne({ _id: id }, { $set: set });
   if (set.active === false) await db.collection('sessions').deleteMany({ user: id });
   return { ok: true, user: view(after) };
