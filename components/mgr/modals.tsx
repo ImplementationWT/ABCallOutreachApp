@@ -2,12 +2,14 @@
 /* MODALS of the Outreach Manager (artifact/app.html): replist, reassign, newcamp; endcamp (permanent campaigns);
  * ctedit, a contact's modal (components/prp/contact.tsx). */
 import type React from 'react';
-import { AUDK, AUDS, CALLS, CAMPS, DAY, P, PRANK, PRI, REPS, campName, first, listOf, openOf, ownerOf, priOf, nameOf, type AudKey, type Contact, type RepKey } from '@/lib/domain';
+import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, PRANK, PRI, REPS, campName, first, listOf, openOf, ownerOf, priOf, nameOf, type Contact, type RepKey } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import type { Modal } from '@/lib/state/store';
 import { OutPill, Pill, PrTag, paged } from '@/components/ui';
 import { AccountPanel } from '@/components/auth/AccountPanel';
 import { ctEditModal } from '@/components/prp/contact';
+import { audienceModal, initiativesModal } from './audiences';
+import { profileModal } from './assignment';
 
 export type ModalDef = { t: string; s?: string; wide?: boolean; body: React.ReactNode; foot?: React.ReactNode };
 
@@ -16,6 +18,7 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   account: () => ({ t: 'Account', s: 'Your user for the Call Center', body: <AccountPanel /> }),
   /* A contact, to see and edit (Properties → Contacts, or Edit on a property's contact card). */
   ctedit: ctEditModal,
+  aud: audienceModal, inis: initiativesModal, prof: profileModal,
   replist: m => {
     const r = m.r as RepKey, l = listOf(r), pg = paged('replist', l);
     return {
@@ -51,8 +54,8 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   newcamp: m => ({
     t: m.edit ? 'Edit campaign' : 'New campaign', s: m.edit ? 'Audiences, reps and goal. The next allocation uses the change; contacts already in today’s lists stay there.' : 'Audiences and reps. It is active from now until someone pauses or ends it; the next allocation uses it.',
     body: <>
-      <label className="lbl">Name</label><input className="fld max-w-[420px]" id="ncname" placeholder={m.auds.length ? m.auds.map((a: AudKey) => AUDS[a].s).join(' and ') : 'Campaign name'} defaultValue={m.n} {...inp('ncname')} />
-      <label className="lbl">Audiences <em>*</em></label><div className="tchips">{AUDK.map(a => <button key={a} className="tchip" {...on('ncaud', a)} aria-pressed={m.auds.includes(a)}>{AUDS[a].n}</button>)}</div>
+      <label className="lbl">Name</label><input className="fld max-w-[420px]" id="ncname" placeholder={m.auds.length ? m.auds.map(audName).join(' and ') : 'Campaign name'} defaultValue={m.n} {...inp('ncname')} />
+      <label className="lbl">Audiences <em>*</em></label><div className="tchips">{AUDIENCES.filter(a => a.active || m.auds.includes(a.k)).map(a => <button key={a.k} className="tchip" {...on('ncaud', a.k)} aria-pressed={m.auds.includes(a.k)}>{a.n}<small>{a.ini}</small></button>)}</div>
       <label className="lbl">Reps <em>*</em></label><div className="tchips">{REPS.map(r => <button key={r} className="tchip" {...on('ncrep', r)} aria-pressed={m.reps.includes(r)}>{nameOf(r)}</button>)}</div>
       <label className="lbl">Goal per rep</label><div className="flex gap-[8px] items-center"><input className="numin" type="number" min={0} defaultValue={m.goal} {...inp('ncgoal')} id="ncgoal" /><span className="sm muted">potential leads, shown in the rep’s daily email</span></div>
     </>,

@@ -2,7 +2,7 @@
  * What can be edited is the person: name, role, email and phones. Every property of an owner (its
  * slots, data.ts) shows the same person, so the change goes to all of them; the outreach state of each
  * property (result, attempts, follow-up) is not touched here. */
-import { C, slotsOf, type Contact, type Phone, type PhoneSt } from './data';
+import { C, contactsChanged, slotsOf, type Contact, type Phone, type PhoneSt } from './data';
 import { normalizePhone } from './phone';
 
 export const CT_ROLES = ['Primary owner', 'Secondary owner', 'Other'] as const;
@@ -59,5 +59,6 @@ export function applyContactEdit(ct: string, e: CtEdit): Contact | string {
     // The phone a call was being made on may have moved: the next call picks it again
     if (s.callPh != null && s.callPh >= phones.length) s.callPh = null;
   }
+  contactsChanged();
   return c;
 }

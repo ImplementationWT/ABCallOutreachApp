@@ -2,11 +2,14 @@
  * Also holds pastCall/nextFor (from PROPERTIES AND CONTACTS), effectsOf/saveOutcome and dupCheck
  * (from OUTREACH MANAGER), so the domain has no DOM and no import cycles.
  */
+import { audBy, byOrder, inAudience, type Audience } from './audiences';
 import { audsOf, campsOf } from './campaigns';
-import { OUT, PRANK, ST_RANK, isNoOut, type Pri, type Status } from './catalogs';
-import { C, CALLS, CTS, LEADS, P, SEQ, ctsOf, slotsOf, syncLog, type Call, type Contact, type Property } from './data';
+import { OUT, OUTK, PRANK, ST_RANK, isLeadOut, isNoOut, type Pri, type Status } from './catalogs';
+import { C, CALLS, CTS, LEADS, P, SEQ, ctsOf, samePhone, slotsOf, syncLog, type Call, type Contact, type Property } from './data';
 import { Dx, T0, TODAY, addBiz, addDays, fmtD, fmtS, fmtT, fmtWD, getClock, iso, isoT, nowT } from './dates';
 import { REPS, nameOf, type PersonKey, type RepKey } from './people';
+import { normalizePhone } from './phone';
+import { profileOf } from './profiles';
 import { CFG, demoN } from './rules';
 
 /* Past call: writes the log and the contact state */
@@ -62,6 +65,15 @@ export const callable = (c: Contact) => c.phones.some(x => x.st !== 'bad');
  * call per person a day, so the person is not called twice. */
 export const ownerBusy = (c: Contact) =>
   (!!c.base || (c.props?.length ?? 0) > 1) && slotsOf(c).some(x => x !== c && x.res?.date === TODAY);
+/** Someone else with the same working number is in a list today: one call per number a day. */
+export const phoneBusy = (c: Contact) => !!samePhone(c, x => x.res?.date === TODAY);
+/** The locks of a contact's numbers, next to the property locks: "tel:+13105550142". */
+export const phoneLocks = (c: Contact) => c.phones.filter(x => x.st !== 'bad').map(x => normalizePhone(x.n)).filter(n => !!n).map(n => 'tel:' + n);
+/** Asked not to be called, or on the registry or AB's suppression list. */
+const isDnc = (c: Contact) => c.dnc || c.supp || (!!c.out && !!OUT[c.out]?.final && OUT[c.out].propagates === 'person');
+/** Another property of this person that is already a lead: the person is with sales, so no property of
+ * theirs is called. */
+const leadSlot = (c: Contact) => (c.base || (c.props?.length ?? 0) > 1) ? slotsOf(c).find(x => x !== c && isLeadOut(x.out) && P(x.prop)?.lead) : undefined;
 /** Attempts in the current round (since the last reactivation). */
 export const attemptsOf = (c: Contact) => c.att - (c.react ?? 0);
 /** On hold after the maximum of attempts. Exception: a follow-up set on the last attempt is kept; if
@@ -90,7 +102,12 @@ export function elig(c: Contact, ignoreRes?: boolean): Elig {
   if (p.lead) return { ok: false, k: 'lead', why: 'Handed to sales (Potential Lead)', tone: 'green' };
   if (c.dnc) return { ok: false, k: 'dnc', why: 'On the Do Not Call list', tone: 'red' };
   if (c.supp) return { ok: false, k: 'dnc', why: 'On AB’s suppression list', tone: 'red' };
-  if (p.inPipe) return { ok: false, k: 'pipe', why: 'Already in AB’s sales pipeline: ' + p.inPipe, tone: 'blue' };
+  const shared = samePhone(c, isDnc);
+  if (shared) return { ok: false, k: 'dnc', why: 'Do Not Call: same phone as ' + shared.n, tone: 'red' };
+  const pipe = p.inPipe || p.mnd || c.mnd;
+  if (pipe) return { ok: false, k: 'pipe', why: 'Already in AB’s sales pipeline: ' + pipe, tone: 'blue' };
+  const sold = leadSlot(c);
+  if (sold) return { ok: false, k: 'lead', why: 'Handed to sales for ' + (P(sold.prop).addr || 'another property'), tone: 'green' };
   if (isFinal(c)) return { ok: false, k: 'closed', why: 'Closed: ' + c.out, tone: 'red' };
   if (c.stop) return { ok: false, k: 'stop', why: 'Removed: ' + c.stop.why, tone: 'red' };
   if (isNoOut(c.out) && !isFinal(c) && c.nextAt! > TODAY) return { ok: false, k: 'stop', why: c.out + ', can be called again ' + fmtD(c.nextAt), tone: 'red' };
@@ -100,6 +117,18 @@ export function elig(c: Contact, ignoreRes?: boolean): Elig {
   if (!ignoreRes && c.res && c.res.date === TODAY) return { ok: true, k: 'res', why: 'Reserved for ' + nameOf(c.res.rep) + ' today', tone: 'blue', pri: priOf(c) };
   return { ok: true, k: 'pool', why: 'Eligible today', tone: 'green', pri: priOf(c) };
 }
+/** How many people match each audience, and how many of them can be called today (reserved included). */
+export function countAudiences(list: Pick<Audience, 'k' | 'any'>[]): Record<string, { all: number; ok: number }> {
+  const n = list.map(() => ({ all: new Set<string>(), ok: new Set<string>() }));
+  for (const c of CTS) {
+    const id = c.base || c.k;
+    let e: boolean | null = null;
+    list.forEach((a, i) => { if (inAudience(a, c)) { n[i].all.add(id); if (e ??= elig(c).ok) n[i].ok.add(id); } });
+  }
+  return Object.fromEntries(list.map((a, i) => [a.k, { all: n[i].all.size, ok: n[i].ok.size }]));
+}
+/** Whether a contact belongs to a campaign: by the audience it was assigned from (`aud`), else by its filters. */
+export const inCampaign = (auds: string[], c: Contact, aud?: string) => aud ? auds.includes(aud) : auds.some(k => { const a = audBy(k); return !!a && inAudience(a, c); });
 export function propStatus(p: Property): Status {
   if (p.lead) return 'Potential Lead';
   let best: Status = 'Not Contacted';
@@ -109,23 +138,60 @@ export function propStatus(p: Property): Status {
   }
   return best;
 }
-type Group = { p: Property; cs: Contact[]; own: PersonKey | null; best: number };
+/** aud: the audience the group is taken from (reps with percentages). */
+type Group = { p: Property; cs: Contact[]; own: PersonKey | null; best: number; aud?: string };
+/* Filters do not change while contacts are being given out, so each contact is matched once per run. */
+let matched: Map<string, boolean> | null = null;
+/* The free groups of each rep in this run: while contacts are being given out they can only be taken. */
+let runGroups: Map<RepKey, Group[]> | null = null;
+function isIn(k: string, c: Contact) {
+  const id = k + '|' + c.k, hit = matched?.get(id);
+  if (hit != null) return hit;
+  const a = audBy(k), r = !!a?.active && inAudience(a, c);
+  matched?.set(id, r);
+  return r;
+}
+function once<T>(fn: () => T): T {
+  if (matched) return fn();
+  matched = new Map(); runGroups = new Map();
+  try { return fn(); } finally { matched = null; runGroups = null; }
+}
+/** The audiences a rep takes contacts from: their active campaigns', and with an active profile only
+ * the ones with a share above 0%. */
+export function openAuds(rep: RepKey): string[] {
+  const pr = profileOf(rep), keys = [...audsOf(rep)];
+  return pr ? keys.filter(k => pr.pct[k] > 0) : keys;
+}
 /* Within a priority, the property that waited longest goes first (never called counts as oldest) */
 const waited = (g: Group) => Math.min(...g.cs.map(c => c.lastAt ? Dx(c.lastAt).getTime() : 0));
 export const ownerOf = (c: Contact) => (priOf(c) === 'P1' || priOf(c) === 'P3') && c.rep ? c.rep : null;
 /* Free groups (one property, all its eligible contacts) a rep can take: the contacts of every active
  * campaign of the rep together (each contact once, even if it is in two campaigns), plus their own
  * follow-ups and undecided contacts wherever they are. */
-export function freeGroups(rep: RepKey) {
-  const auds = audsOf(rep);
+export function freeGroups(rep: RepKey): Group[] {
+  if (!runGroups) return findGroups(rep);
+  const had = runGroups.get(rep);
+  let resort = false;
+  const now = !had ? findGroups(rep) : had.filter(g => {
+    const cs = g.cs.filter(c => c.res?.date !== TODAY && !ownerBusy(c) && !phoneBusy(c));
+    if (!cs.length || ctsOf(g.p.k).some(c => c.res?.date === TODAY && c.res.rep !== rep)) return false;
+    if (cs.length < g.cs.length) { g.cs = cs; g.own = cs.some(c => ownerOf(c) === rep) ? rep : null; g.best = Math.min(...cs.map(c => PRANK[priOf(c)])); resort = true; }
+    return true;
+  });
+  if (resort) now.sort(byPriority);
+  runGroups.set(rep, now);
+  return now;
+}
+const byPriority = (a: Group, b: Group) => a.best - b.best || waited(a) - waited(b) || a.p.k.localeCompare(b.p.k);
+function findGroups(rep: RepKey): Group[] {
+  const auds = openAuds(rep);
   const gs: Record<string, Group> = {};
   for (const c of CTS) {
     const e = elig(c);
-    if (!e.ok || e.k === 'res' || ownerBusy(c)) continue;
+    if (!e.ok || e.k === 'res' || ownerBusy(c) || phoneBusy(c) || phoneLocks(c).some(k => PLOCK[k] && PLOCK[k] !== rep)) continue;
     const p = P(c.prop);
     const own = ownerOf(c);
-    const inAud = auds.has(p.aud);
-    if (!(inAud || own === rep)) continue;
+    if (own !== rep && !auds.some(k => isIn(k, c))) continue;
     const g = gs[p.k] || (gs[p.k] = { p, cs: [], own: null, best: 9 });
     g.cs.push(c);
     if (own) g.own = own;
@@ -136,13 +202,52 @@ export function freeGroups(rep: RepKey) {
     const r = ctsOf(g.p.k).find(c => c.res && c.res.date === TODAY);
     return (!r || r.res!.rep === rep) && (!PLOCK[g.p.k] || PLOCK[g.p.k] === rep);
   }).filter(g => !g.own || g.own === rep)
-    .sort((a, b) => a.best - b.best || waited(a) - waited(b) || a.p.k.localeCompare(b.p.k));
+    .sort(byPriority);
 }
 export function reserve(g: Group, rep: RepKey) {
   const d = DAY[rep];
-  for (const c of g.cs) { if (ownerBusy(c)) continue; c.res = { rep, date: TODAY }; if (!d.list.includes(c.k)) d.list.push(c.k); }
+  for (const c of g.cs) { if (ownerBusy(c) || phoneBusy(c)) continue; c.res = { rep, date: TODAY, ...(g.aud ? { aud: g.aud } : {}) }; if (!d.list.includes(c.k)) d.list.push(c.k); }
 }
 export const load = (rep: RepKey) => DAY[rep].list.length;
+/** The next property for a rep. Without a profile, the best one in strict P1 to P5 order. With an
+ * active profile: their own callbacks and undecided contacts first; then the audience that is furthest
+ * behind its percentage today, and inside it the first one in the audience's order. An audience with
+ * nothing left is skipped, so its share goes to the rep's other audiences, in proportion. */
+export function nextGroup(rep: RepKey): Group | null {
+  const pr = profileOf(rep), gs = freeGroups(rep);
+  if (!pr) return gs[0] ?? null;
+  const own = gs.find(g => g.own === rep);
+  if (own) return own;
+  const got: Record<string, number> = {};
+  for (const k of DAY[rep].list) { const a = C(k)?.res?.aud; if (a) got[a] = (got[a] || 0) + 1; }
+  const behind = (k: string) => ((got[k] || 0) + 0.5) / pr.pct[k];
+  for (const k of openAuds(rep).sort((a, b) => behind(a) - behind(b))) {
+    const l = gs.filter(g => g.cs.some(c => isIn(k, c)));
+    const first = byOrder(audBy(k)!.order);
+    if (l.length) return { ...l.reduce((a, b) => first(b, a) < 0 ? b : a), aud: k };
+  }
+  return null;
+}
+/** Whether a rep can still take `g`. With a profile: the own callbacks always (they count in the
+ * capacity but can pass it), the rest while the batch and the day's capacity have room. */
+function fits(rep: RepKey, g: Group, before: number, want: number) {
+  const pr = profileOf(rep);
+  return pr ? g.own === rep || (load(rep) - before < pr.batch && load(rep) < pr.cap) : load(rep) - before < want;
+}
+/** Gives a rep their next delivery. Returns how many contacts were added. */
+function deliver(rep: RepKey, want: number) {
+  const before = load(rep);
+  once(() => {
+    for (;;) {
+      const g = nextGroup(rep);
+      if (!g || !fits(rep, g, before, want)) return;
+      const was = load(rep);
+      reserve(g, rep);
+      if (load(rep) === was) return;
+    }
+  });
+  return load(rep) - before;
+}
 /* Morning allocation: strict priority, each group to whoever has the lowest load (own groups only to their rep) */
 /** `at`: when it ran (the seeded demo day keeps the artifact's 7:00 AM; the app passes the real time). */
 export function morningAlloc(at = fmtT(nowT())) {
@@ -151,16 +256,17 @@ export function morningAlloc(at = fmtT(nowT())) {
   // Strict priority (P1 to P5), also when the daily volume runs out: each rep takes, in turn (lowest
   // load first), the best group of their own pool. Their own follow-ups come first because they are
   // P1; their own undecided (P3) wait behind every P2 (freeGroups is sorted by priority).
+  // A rep with an active profile takes their own mix instead (nextGroup), up to their first batch.
   const full = new Set<RepKey>();
-  let guard = 0;
-  while (guard++ < 600) {
-    const open = reps.filter(r => load(r) < cap && !full.has(r)).sort((a, b) => load(a) - load(b) || reps.indexOf(a) - reps.indexOf(b));
-    if (!open.length) break;
-    const r = open[0];
-    const g = freeGroups(r)[0];
-    if (!g) { full.add(r); continue; }
-    reserve(g, r);
-  }
+  once(() => {
+    for (;;) {
+      const r = reps.filter(x => !full.has(x)).sort((a, b) => load(a) - load(b) || reps.indexOf(a) - reps.indexOf(b))[0];
+      if (!r) return;
+      const g = nextGroup(r), was = load(r);
+      if (g && fits(r, g, 0, cap)) reserve(g, r);
+      if (load(r) === was) full.add(r);
+    }
+  });
   for (const r of REPS) DAY[r].batches.push({ at, n: DAY[r].list.length, k: 'Morning allocation' });
 }
 /** A day with no workdays yet (the first load of the day): the morning allocation for the active campaigns. */
@@ -185,10 +291,10 @@ export function requestMore(rep: RepKey) {
   const left = openOf(rep).length;
   if (left) return { ok: false, n: left };
   const want = demoN(CFG.more);
-  let got = 0;
-  for (const g of freeGroups(rep)) { if (got >= want) break; reserve(g, rep); got += g.cs.length; }
+  const got = deliver(rep, want), pr = profileOf(rep);
   DAY[rep].batches.push({ at: fmtT(nowT()), n: got, k: 'Requested more' });
-  return { ok: true, n: got };
+  // Nothing left because the day's capacity is used, not because the pool is empty
+  return { ok: true, n: got, ...(!got && pr && load(rep) >= pr.cap ? { cap: pr.cap } : {}) };
 }
 export function startDay(rep: RepKey) {
   const d = DAY[rep];
@@ -201,10 +307,8 @@ export function startDay(rep: RepKey) {
 export function startAlloc(rep: RepKey) {
   startDay(rep);
   if (openOf(rep).length) return 0;
-  const cap = demoN(CFG.first), before = load(rep);
-  // Strict priority, like the morning run (own follow-ups first because they are P1)
-  for (const g of freeGroups(rep)) { if (load(rep) - before >= cap) break; reserve(g, rep); }
-  const n = load(rep) - before;
+  // The same order as the morning run
+  const n = deliver(rep, demoN(CFG.first));
   if (n) DAY[rep].batches.push({ at: fmtT(nowT()), n, k: 'Start of workday' });
   return n;
 }
@@ -218,7 +322,7 @@ export function reassignOpen(from: RepKey, to: RepKey, n: number) {
     if (!DAY[from].list.includes(c.k)) continue;
     const sib = ctsOf(c.prop).filter(x => DAY[from].list.includes(x.k) && !DAY[from].done[x.k]);
     sib.forEach(x => {
-      DAY[from].list = DAY[from].list.filter(k => k !== x.k); x.res = { rep: to, date: TODAY }; DAY[to].list.push(x.k); moved++;
+      DAY[from].list = DAY[from].list.filter(k => k !== x.k); x.res = { ...x.res, rep: to, date: TODAY }; DAY[to].list.push(x.k); moved++;
       if (x.rep === from && x.out && OUT[x.out]?.sameRep) x.rep = to;
     });
   }
@@ -251,6 +355,7 @@ export function effectsOf(c: Contact, out: string, fu?: string | null) {
   if (d.lead) {
     fx.push('Hand-off to AB sales: a Potential Lead is created in the AB Leads board in monday, with this call history');
     if (sib.length) fx.push(`${sib.map(x => x.n).join(', ')} ${sib.length > 1 ? 'leave' : 'leaves'} the outreach lists: the property is with sales now`);
+    if (otherSlots(c).length) fx.push(`${c.n} is not called for their other properties either`);
   } else if (isNoOut(out)) {
     if (sib.length) fx.push(`${sib.map(x => x.n).join(', ')} ${sib.length > 1 ? 'leave' : 'leaves'} every list, with the reason "${c.n} said ${out}"`);
     if (!d.final) fx.push(`${c.n} can be called again on ${fmtD(nx)} (${r.days} days)`);
@@ -258,6 +363,7 @@ export function effectsOf(c: Contact, out: string, fu?: string | null) {
     if (d.started) fx.push('Construction Started changes to Yes on the property');
     const more = otherSlots(c).length;
     if (d.propagates === 'person' && more) fx.push(`${c.n} also owns ${more} other propert${more > 1 ? 'ies' : 'y'}: ${more > 1 ? 'they leave' : 'it leaves'} the lists too`);
+    if (d.propagates === 'person' && samePhone(c, () => true)) fx.push('Anyone else with the same phone number leaves the lists too');
     if (d.propagates === 'property' && !d.final && more) fx.push(`Only this property: ${c.n}’s other ${more} propert${more > 1 ? 'ies stay' : 'y stays'} in outreach`);
   } else if (d.phone === 'bad') {
     const other = c.phones.find((x, i) => i !== ix && x.st !== 'bad');
@@ -308,9 +414,25 @@ export function saveOutcome(ck: string, rep: RepKey, out: string, note: string, 
   }
   // "Do Not Contact" is about the person: their other properties leave the lists too.
   // "Not Interested" and the rest stay with this property only.
-  if (d.propagates === 'person') otherSlots(c).forEach(x => { x.stop = { why: `${c.n} asked not to be contacted`, by: c.k }; });
+  if (d.propagates === 'person') {
+    otherSlots(c).forEach(x => { x.stop = { why: `${c.n} asked not to be contacted`, by: c.k }; });
+    // Whoever shares the number is in no list any more (elig keeps them out); today's lists drop them now
+    samePhone(c, x => { if (!x.stop && !isFinal(x)) x.stop = { why: `Same phone as ${c.n}, who asked not to be contacted`, by: c.k }; return false; });
+  }
   syncLog('Fire Rebuild Properties', p.addr, `Outreach Status: ${propStatus(p)}` + (p.started === 'Yes' ? ', Construction Started: Yes' : ''));
   return fx;
+}
+/** Marks one number of a contact as wrong during the call, without closing the contact: the rep goes on
+ * with the other numbers. `dialed`: the rep called it, so the call goes in the log (not an attempt,
+ * like the Wrong Number result). Needs another working number; the last one is closed with the result. */
+export function markWrong(c: Contact, rep: RepKey, i: number, dialed: boolean): string | null {
+  const ph = c.phones[i], out = OUTK.find(k => OUT[k].active && OUT[k].phone === 'bad');
+  if (!ph || ph.st === 'bad') return 'That number is already marked wrong';
+  if (!c.phones.some((x, j) => j !== i && x.st !== 'bad')) return 'It is the only number left: save the call with the Wrong Number result';
+  ph.st = 'bad'; c.callPh = null; c.calling = false;
+  if (dialed && out) CALLS.push({ id: SEQ.call++, ct: c.k, rep, at: isoT(nowT()), out, note: '', ph: ph.n, live: true });
+  syncLog('Fire Rebuild Contacts', c.n, `${ph.n} marked wrong`);
+  return null;
 }
 export function dupCheck() {
   const by: Record<string, Set<RepKey>> = {};

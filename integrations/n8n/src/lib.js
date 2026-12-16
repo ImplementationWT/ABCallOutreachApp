@@ -4,7 +4,7 @@
 
 export const BOARDS = { deals: '9964253906', contacts: '9964254211' };
 export const COLS = {
-  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', created: 'date_mm153xqx' },
+  deal: { stage: 'deal_stage', contact: 'deal_contact', source: 'dropdown_mkxxjfd1', sourceName: 'dropdown_mm89gb6s', created: 'date_mm153xqx' },
   contact: { type: 'status', phone: 'contact_phone', email: 'contact_email', location: 'text_mkwfaezg', first: 'text_mkw92gy5', last: 'text_mkw91tsd' },
 };
 export const VALUES = { stage: 'Deal Qualification', source: 'Cold Call', contactType: 'Design/Build' };
@@ -100,11 +100,13 @@ export const createContact = lead => ({
 });
 export function dealColumns(lead, contactId) {
   const d = COLS.deal, v = { [d.stage]: { label: VALUES.stage }, [d.source]: { labels: [VALUES.source] }, [d.contact]: { item_ids: [Number(contactId)] } };
+  if (String(lead.rep || '').trim()) v[d.sourceName] = { labels: [String(lead.rep).trim()] };
   if (leadDate(lead)) v[d.created] = { date: leadDate(lead) };
   return v;
 }
+/** create_labels_if_missing: the first lead of a rep adds their name to Lead Source Name. */
 export const createDeal = (lead, contactId) => ({
-  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols) { id } }',
+  query: 'mutation ($board: ID!, $name: String!, $cols: JSON!) { create_item(board_id: $board, item_name: $name, column_values: $cols, create_labels_if_missing: true) { id } }',
   variables: { board: BOARDS.deals, name: lead.property_name, cols: JSON.stringify(dealColumns(lead, contactId)) },
 });
 

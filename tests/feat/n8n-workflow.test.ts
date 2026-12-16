@@ -119,8 +119,9 @@ describe('the workflow, step by step', () => {
     });
     expect(deal.body.variables).toMatchObject({ board: '9964253906', name: '1234 Linda Vista Avenue' });
     expect(JSON.parse(String(deal.body.variables!.cols))).toEqual({
-      deal_stage: { label: 'Deal Qualification' }, dropdown_mkxxjfd1: { labels: ['Cold Call'] }, deal_contact: { item_ids: [900] }, date_mm153xqx: { date: '2026-11-27' },
+      deal_stage: { label: 'Deal Qualification' }, dropdown_mkxxjfd1: { labels: ['Cold Call'] }, dropdown_mm89gb6s: { labels: ['Maya Torres'] }, deal_contact: { item_ids: [900] }, date_mm153xqx: { date: '2026-11-27' },
     });
+    expect(deal.body.query).toContain('create_labels_if_missing: true'); // the rep's name may be new in the dropdown
     expect(update.body.variables!.item).toBe('700');
     expect(String(update.body.variables!.body).split('<br>')).toEqual([
       'New Inquiry | Cold Call — Call Outreach app (Nov 27, 2026, 10:05 AM PT)',

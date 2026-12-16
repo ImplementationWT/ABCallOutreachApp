@@ -19,6 +19,8 @@ const MAX_FAILS = 5, LOCK_MINUTES = 5;
 
 export type UserDoc = {
   _id: string; username: string; name: string; password: string; role: Role; perms: Perm[]; person: string | null;
+  /** Where the daily call list is sent (a sales rep). */
+  email?: string | null;
   active: boolean; mustChange: boolean; failed: number; lockedUntil: Date | null;
   createdAt: Date; updatedAt: Date; lastLoginAt: Date | null;
 };
@@ -49,7 +51,7 @@ export const AUTH_SCHEMAS = {
   users: { bsonType: 'object', required: ['_id', 'username', 'name', 'password', 'role', 'perms', 'active', 'mustChange', 'failed', 'createdAt', 'updatedAt'], properties: {
     _id: str, username: { bsonType: 'string', pattern: '^[a-z0-9._-]{2,32}$' }, name: { bsonType: 'string', minLength: 1 },
     password: { bsonType: 'string', pattern: '^scrypt\\$' }, role: { enum: ROLE_KEYS }, perms: { bsonType: 'array', items: { enum: ALL_PERMS } },
-    person: { bsonType: ['string', 'null'] }, active: { bsonType: 'bool' }, mustChange: { bsonType: 'bool' }, failed: { bsonType: 'number' },
+    person: { bsonType: ['string', 'null'] }, email: { bsonType: ['string', 'null'] }, active: { bsonType: 'bool' }, mustChange: { bsonType: 'bool' }, failed: { bsonType: 'number' },
     lockedUntil: { bsonType: ['date', 'null'] }, createdAt: { bsonType: 'date' }, updatedAt: { bsonType: 'date' }, lastLoginAt: { bsonType: ['date', 'null'] } } },
   sessions: { bsonType: 'object', required: ['_id', 'user', 'createdAt', 'expiresAt'], properties: {
     _id: str, user: str, createdAt: { bsonType: 'date' }, expiresAt: { bsonType: 'date' } } },
@@ -151,7 +153,8 @@ export async function changePassword(db: Db, user: string, current: string, next
 }
 
 /* ----- Managing users (needs users.manage) ----- */
-export type UserInput = { username?: string; name?: string; role?: Role; perms?: Perm[]; person?: string | null; active?: boolean };
+export type UserInput = { username?: string; name?: string; role?: Role; perms?: Perm[]; person?: string | null; email?: string | null; active?: boolean };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (perms: unknown): Perm[] => Array.isArray(perms) ? ALL_PERMS.filter(p => perms.includes(p)) : [];
 
 export async function listUsers(db: Db) {
@@ -168,11 +171,13 @@ export async function createUser(db: Db, input: UserInput): Promise<{ ok: true; 
   if (!/^[a-z0-9._-]{2,32}$/.test(username)) return { ok: false, error: 'The user name needs 2 to 32 characters: letters, numbers, dot, dash or underscore' };
   if (!name) return { ok: false, error: 'Write the person’s name' };
   if (!role) return { ok: false, error: 'Pick a role' };
+  const email = String(input.email || '').trim() || null;
+  if (email && !EMAIL.test(email)) return { ok: false, error: 'Write a valid email' };
   const person = await personOf(db, input.person);
   const users = db.collection<UserDoc>('users');
   if (await users.findOne({ username })) return { ok: false, error: `The user name "${username}" is taken` };
   const password = tempPassword(), now = new Date();
-  const doc: UserDoc = { _id: username, username, name, password: await hashPassword(password), role, perms: input.perms ? clean(input.perms) : [...ROLES[role].perms], person, active: true, mustChange: true, failed: 0, lockedUntil: null, createdAt: now, updatedAt: now, lastLoginAt: null };
+  const doc: UserDoc = { _id: username, username, name, password: await hashPassword(password), role, perms: input.perms ? clean(input.perms) : [...ROLES[role].perms], person, ...(email ? { email } : {}), active: true, mustChange: true, failed: 0, lockedUntil: null, createdAt: now, updatedAt: now, lastLoginAt: null };
   await users.insertOne(doc);
   // A sales rep gets their rep person and enters the active campaigns (lib/db/reps.ts)
   const linked = await syncRep(db, doc);
@@ -189,6 +194,12 @@ export async function updateUser(db: Db, id: string, input: UserInput, by: strin
   if (input.role !== undefined) { if (!ROLE_KEYS.includes(input.role)) return { ok: false, error: 'Pick a role' }; set.role = input.role; }
   if (input.perms !== undefined) set.perms = clean(input.perms);
   if (input.person !== undefined) set.person = await personOf(db, input.person);
+  if (input.email !== undefined) {
+    const e = String(input.email || '').trim();
+    if (e && !EMAIL.test(e)) return { ok: false, error: 'Write a valid email' };
+    // A user without one stays without the field: accepted by the validator from before it existed
+    if (e || u.email) set.email = e || null;
+  }
   if (input.active !== undefined) set.active = !!input.active;
   const after = { ...u, ...set };
   if (id === by && (!after.active || !after.perms.includes('users.manage'))) return { ok: false, error: 'You cannot take away your own access to Users or deactivate yourself' };
