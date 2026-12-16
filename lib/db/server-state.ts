@@ -4,14 +4,14 @@ import 'server-only';
  * Reassign go through here (lib/db/allocate.ts, lib/db/work.ts): the action is validated against
  * what the database really has, and only the documents it changed are written.
  *
- * Property lock (one property, one rep a day): every property in a list today has a document in
+ * Property lock (one property, one rep a day; the numbers of its contacts are locked the same way): every property in a list today has a document in
  * `property_locks` with _id "date:property" (unique by definition) and the rep. The reservations
  * and their locks are written in ONE transaction: if another server already holds the lock of a
  * property for another rep, the insert fails, nothing is written, and the action runs again on the
  * fresh state. The in-process queue (locked) avoids that race inside one server; MongoDB is what
  * makes it atomic across servers. */
 import { MongoServerError, type AnyBulkWriteOperation, type ClientSession, type Db } from 'mongodb';
-import { C, COLLECTIONS, D, DAY, TODAY, fromDocs, setClock, setLocks, setToday, toDocs, type CollectionName, type Doc, type RepKey, type Snapshot } from '@/lib/domain';
+import { C, COLLECTIONS, D, DAY, TODAY, fromDocs, phoneLocks, setClock, setLocks, setToday, toDocs, type CollectionName, type Doc, type RepKey, type Snapshot } from '@/lib/domain';
 
 /** The browser's local time, sent with every action: 'YYYY-MM-DDTHH:MM'. */
 export const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
@@ -42,10 +42,10 @@ export type Changes = Partial<Record<CollectionName, AnyBulkWriteOperation<Doc>[
 type LockDoc = { _id: string; date: string; prop: string; rep: RepKey };
 /** A lock to take: `from` is the rep this action saw holding it (Reassign moves it), or null. */
 type Take = LockDoc & { from: RepKey | null };
-/** Today's property locks implied by the lists in memory: "date:property" -> rep. */
+/** Today's locks implied by the lists in memory: "date:property" and "date:tel:number" -> rep. */
 function locksOfLists(): Record<string, RepKey> {
   const out: Record<string, RepKey> = {};
-  for (const r of Object.keys(DAY) as RepKey[]) for (const k of DAY[r].list) { const c = C(k); if (c) out[`${TODAY}:${c.prop}`] = r; }
+  for (const r of Object.keys(DAY) as RepKey[]) for (const k of DAY[r].list) { const c = C(k); if (c) for (const l of [c.prop, ...phoneLocks(c)]) out[`${TODAY}:${l}`] = r; }
   return out;
 }
 

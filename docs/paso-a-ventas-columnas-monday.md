@@ -10,7 +10,7 @@ Qué escribe el workflow de n8n (`integrations/n8n/lead-handoff.json`) en la cue
 | `deal_stage` | Deal Stage | status | "Deal Qualification" |
 | `deal_contact` | Related Contact | board_relation → Contacts | El item del contacto, encontrado o creado |
 | `dropdown_mkxxjfd1` | Lead Source (D) | dropdown | "Cold Call" |
-| `dropdown_mm89gb6s` | Lead Source Name | dropdown | No se toca (queda vacío) |
+| `dropdown_mm89gb6s` | Lead Source Name | dropdown | El nombre del rep. Si todavía no es una opción de la columna, se agrega |
 | `date_mm153xqx` | Date Created | date | La fecha del envío, en hora del Pacífico |
 | `lookup_mkvc6fmq` | Location | mirror | No se escribe: refleja la Property Location del contacto relacionado |
 | (update) | — | — | El aviso "New Inquiry \| Cold Call — Call Outreach app", con la dirección, el teléfono y las notas |

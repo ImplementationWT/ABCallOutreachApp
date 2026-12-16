@@ -56,10 +56,11 @@ Comprobar la conexión: `GET /api/health/db`. Los e2e usan su propia base, `call
 | `call_log` | una llamada | `ct`, `rep + at`, `at` |
 | `hand_offs` | un Potential Lead pasado a ventas (outbound o inbound) | `prop`, `at` |
 | `reps` | una persona de los datos: un sales rep (`rep: true`, `active`) o alguien más (el manager, la oficina) | |
-| `rules` | las reglas de Andrew (un documento) | |
+| `rules` | las reglas de Andrew (un documento): también los porcentajes por rep (`reps`), las iniciativas (`inis`) y los correos (`mail`) | |
 | `daily_metrics` | los totales de un rep en un día pasado | `day + rep` (único) |
 | `sync_log` | un envío a monday | `at` |
 | `app_meta` | contadores de ids | |
+| `audiences` | una audiencia: iniciativa, filtro (grupos Y/O), orden, guion y oferta | |
 | `users` | un usuario: nombre, rol, permisos, a quién representa, contraseña cifrada, estado | `username` (único) |
 | `sessions` | una sesión abierta (hash del token) | `expiresAt` (TTL), `user` |
 
@@ -131,6 +132,7 @@ compartido con n8n y las demás apps (`~/n8n-production`).
 - `~/outreach/docker-compose.yml`: el contenedor `outreach-app`, en la red `n8n-production_n8n_network`, con 512 MB.
 - `~/outreach/.env`: `MONGODB_URI` y `MONGODB_DB` (fuera de git; permisos 600). Para cambiarlos: editar y
   `docker-compose up -d` en esa carpeta.
+- Correos diarios y revisión de monday: `docs/tareas-diarias-n8n.md`.
 - nginx: el bloque de `deploy/nginx-outreach.conf` está al final de `~/n8n-production/nginx/https.conf` (hay copias
   `https.conf.bak-*` de antes del cambio). Certificado de Let's Encrypt en `~/n8n-production/letsencrypt`, emitido
   por webroot; lo renueva el mismo mecanismo que a los otros subdominios (el contenedor `n8n_certbot`).

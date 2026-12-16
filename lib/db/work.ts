@@ -3,7 +3,7 @@ import 'server-only';
  * and the manager's Reassign. Each one is checked against the database (the contact must be in that
  * rep's list today) and runs in the same lock as the allocation (lib/db/server-state.ts). */
 import type { Db } from 'mongodb';
-import { C, CALLS, DAY, LEADS, OFFICE, OUT, P, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, nameOf, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
+import { C, CALLS, DAY, LEADS, audienceSplit, markWrong, OFFICE, OUT, P, endDay, handoffOf, hasDeal, leadPayload, nowPT, onHold, personOf, reactivate, reassignOpen, saveOutcome, setHandoff, syncLog, nameOf, type Contact, type PersonKey, type RepKey } from '@/lib/domain';
 import { isSending, type HandoffJob } from './handoff';
 import { HttpError, withState } from './server-state';
 
@@ -35,9 +35,12 @@ export const saveResult = (db: Db, now: string, rep: RepKey, x: SaveInput, appUr
     if (ph.st === 'bad') throw new HttpError(400, 'That number is marked wrong: call another one');
     c.callPh = x.ph;
   } else c.callPh = null;
+  const aud = audienceSplit(c).main?.k; // before the result changes the contact
   const fx = saveOutcome(c.k, rep, x.out, String(x.note ?? ''), fu);
   const call = CALLS[CALLS.length - 1];
   call.fx = fx;
+  // The audience of the call, for Reports (a later change of the filters does not move it)
+  if (aud) call.aud = aud;
   if (x.key) call.key = x.key.slice(0, 64);
   // An outcome that creates a lead goes to sales (a deal in monday, through n8n), after the response
   const handoff = d.lead ? queueHandoff(c, rep, x.out, now, appUrl) : null;
@@ -66,6 +69,20 @@ export const retryHandoff = (db: Db, now: string, ct: string, appUrl = '') => wi
   const at = LEADS.find(l => l.k === h.lead)?.at ?? c.lastAt ?? now;
   setHandoff(c, { ...h, st: 'pending', at: nowPT(), err: null, tries: 0 });
   return { ok: true as const, handoff: { person: personOf(c).k, prop: c.prop, payload: leadPayload(c, { rep, outcome: out, at, lead: h.lead ?? null, appUrl }) } };
+});
+
+/** One number of a contact in the rep's list is wrong: only that number is marked, and the contact stays
+ * in the list to try the others (markWrong). */
+export const wrongNumber = (db: Db, now: string, rep: RepKey, ct: string, i: number, dialed: boolean) => withState(db, now, () => {
+  const c = C(ct);
+  if (!c) throw new HttpError(404, 'Contact not found');
+  if (!DAY[rep].list.includes(c.k)) throw new HttpError(403, 'This contact is not in your list today');
+  if (!Number.isInteger(i) || !c.phones[i]) throw new HttpError(400, 'Unknown phone number');
+  const aud = audienceSplit(c).main?.k, calls = CALLS.length;
+  const err = markWrong(c, rep, i, dialed);
+  if (err) throw new HttpError(409, err);
+  if (aud && CALLS.length > calls) CALLS[CALLS.length - 1].aud = aud;
+  return { ok: true, n: c.phones[i].n };
 });
 
 /** End Workday: what was not called goes back to the pool. */

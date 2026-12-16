@@ -1,8 +1,9 @@
 /* ===== CATALOGS ===== (artifact/app.html) */
 export type AudKey = 'pp' | 'sm' | 'mb' | 'ad';
-export type Audience = { n: string; s: string; city: string; ac: string[]; streets: string[] };
+/** The geographic areas of the properties (`properties.aud`). The audiences are filters: audiences.ts. */
+export type Zone = { n: string; s: string; city: string; ac: string[]; streets: string[] };
 
-export const AUDS: Record<AudKey, Audience> = {
+export const AUDS: Record<AudKey, Zone> = {
   pp: { n: 'Pacific Palisades - Fire Rebuild', s: 'Pacific Palisades', city: 'Pacific Palisades, CA 90272', ac: ['310', '424'], streets: ['Marquette Ridge Rd', 'Bluffview Ter', 'Arbolada Way', 'Corsica Hill Dr', 'Avenida Lucero', 'Granada Crest Pl', 'Halden Ave', 'Seacliff Hollow Rd'] },
   sm: { n: 'Sunset Mesa - Fire Rebuild', s: 'Sunset Mesa', city: 'Malibu, CA 90265', ac: ['310'], streets: ['Mesa Vista Ct', 'Tidecrest Dr', 'Cliffhaven Rd', 'Sea Meadow Ln'] },
   mb: { n: 'Malibu - Fire Rebuild', s: 'Malibu', city: 'Malibu, CA 90265', ac: ['310', '424'], streets: ['Seabright Canyon Rd', 'Coral Heights Ln', 'Paseo Marino', 'Driftwood Ridge Rd'] },

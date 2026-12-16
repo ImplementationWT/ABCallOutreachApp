@@ -59,7 +59,7 @@ describe('no rep fixed in the code', () => {
   const DEMO = ['lib/domain/demo.ts', 'lib/domain/world.ts', 'lib/domain/tour.ts'];
   const files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx|mts)$/.test(f) ? [p] : []; });
   const root = join(__dirname, '..', '..');
-  const code = ['lib', 'components', 'app', 'scripts'].flatMap(d => files(join(root, d))).filter(f => !DEMO.some(x => f.endsWith(x)));
+  const code = ['lib', 'components', 'app', 'scripts'].flatMap(d => files(join(root, d))).filter(f => !DEMO.some(x => f.replaceAll('\\', '/').endsWith(x)));
   it.each([['rep keys', /['"`](may|dan|pri)['"`]\s*[,\])}]/], ['rep names', /\b(Maya Torres|Daniel Brooks|Priya Shah|Maya|Priya)\b/], ['fixed rep lists', /\b(REP_PEOPLE|PEOPLE)\s*=\s*\[|RepKey\s*=\s*'/]])('%s', (_, re) => {
     const hits = code.flatMap(f => readFileSync(f, 'utf8').split('\n').map((l, i) => re.test(l) ? `${f.slice(root.length + 1)}:${i + 1}: ${l.trim().slice(0, 100)}` : '').filter(Boolean));
     expect(hits).toEqual([]);

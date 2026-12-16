@@ -51,7 +51,7 @@ export async function loadState(quiet = false, morningAsked = false) {
 }
 
 /** Asks the server to allocate (POST /api/allocate) after the pending writes are saved. null if it failed. */
-export async function allocate(body: { kind: 'morning' } | { kind: 'more' | 'start'; rep: RepKey }): Promise<{ ok?: boolean; n?: number; ran?: boolean } | null> {
+export async function allocate(body: { kind: 'morning' } | { kind: 'more' | 'start'; rep: RepKey }): Promise<{ ok?: boolean; n?: number; cap?: number; ran?: boolean } | null> {
   while (busy) await new Promise(r => setTimeout(r, 50));
   await persist();
   try {
@@ -61,13 +61,13 @@ export async function allocate(body: { kind: 'morning' } | { kind: 'more' | 'sta
   } catch { return null; }
 }
 
-/** A rep or manager action on the server (POST /api/work), after the pending writes are saved.
+/** A rep or manager action on the server (POST /api/work, or the outcome catalog's route), after the pending writes are saved.
  * Returns the answer, or { error } with the server's message. */
-export async function work(body: Record<string, unknown>): Promise<Record<string, unknown> & { error?: string }> {
+export async function work(body: Record<string, unknown>, url = '/api/work'): Promise<Record<string, unknown> & { error?: string }> {
   while (busy) await new Promise(r => setTimeout(r, 50));
   await persist();
   try {
-    const res = await fetch('/api/work', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, now: isoT(new Date()) }) });
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, now: isoT(new Date()) }) });
     if (res.status === 401) { toLogin(); return { error: 'Sign in first' }; }
     const d = await res.json().catch(() => ({}));
     return res.ok ? d : { error: d.error || 'Could not save. Try again' };

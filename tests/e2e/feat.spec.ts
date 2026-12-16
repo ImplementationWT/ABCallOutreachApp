@@ -90,7 +90,7 @@ test.describe('2. Permanent campaigns', () => {
     expect(order.slice(0, 2).sort()).toEqual(['C-ADMB', 'C-PPSM']);
     await expect(p.locator('[data-camp=C-PPSM]')).toContainText('Active');
     await expect(p.locator('[data-camps]')).toContainText('Daily campaign of');
-    await expect(p.locator('.grp-h')).toHaveCount(0); // no groups
+    await expect(p.locator('[data-camps] .grp-h')).toHaveCount(0); // no groups (the audiences above are grouped by initiative)
   });
   test('filter by audience', async ({ browser }) => {
     const p = await page(browser, 'admin', '/mgr/camp');
@@ -290,12 +290,12 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
     await a.locator('#appsel').click();
     await expect(a.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   });
-  test('Global Assignment Rules: workload and max attempts side by side, then the rules that always apply; no outcome catalog', async ({ browser }) => {
+  test('Global Assignment Rules: workload and max attempts side by side, then the rules that always apply; the waiting time of each result, without the old catalog screen', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/rules');
     await expect(a.locator('.op-h h1')).toHaveText('Global Assignment Rules');
-    for (const s of ['#cfg-first', '#cfg-more', '[data-act=cfgset][data-v="refresh|daily"]', '#cfg-maxAtt', '[data-area=priority] .ptbl', '[data-area=global]', '[data-area=elig]']) await expect(a.locator(s).first(), s).toBeVisible();
+    for (const s of ['#cfg-first', '#cfg-more', '[data-act=cfgset][data-v="refresh|daily"]', '#cfg-maxAtt', '[data-area=priority] .ptbl', '[data-area=global]', '[data-area=elig]', '[data-area=reps]', '[data-area=outcomes] [data-outcome="Left VM"]', '[data-area=mail]']) await expect(a.locator(s).first(), s).toBeVisible();
     // gone: the two fixed choices and the catalog, and the "Fixed in this version" title
-    for (const s of ['[data-v^="endDay|"]', '[data-v^="reactivateReset|"]', '[data-outcome]']) await expect(a.locator(s), s).toHaveCount(0);
+    for (const s of ['[data-v^="endDay|"]', '[data-v^="reactivateReset|"]']) await expect(a.locator(s), s).toHaveCount(0);
     await expect(a.locator('#main')).not.toContainText('Fixed in this version');
     await expect(a.locator('#main')).not.toContainText('Call outcomes');
     await expect(a.locator('[data-area=global]')).toContainText('goes back to the pool');

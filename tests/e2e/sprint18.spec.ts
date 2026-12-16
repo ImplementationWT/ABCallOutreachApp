@@ -362,7 +362,7 @@ test.describe('B. Engine on the server', () => {
     const cts = await withDb(db => db.collection('contacts').find({}, { projection: { prop: 1 } }).toArray());
     const propOf = (k: string) => k.includes('@') ? k.split('@')[1] : String(cts.find(c => String(c._id) === k)!.prop);
     const res = await withDb(db => db.collection('reservations').find({ date: NEXT }).toArray());
-    const locks = await withDb(db => db.collection('property_locks').find({ date: NEXT }).toArray());
+    const locks = await withDb(db => db.collection('property_locks').find({ date: NEXT, prop: { $not: /^tel:/ } }).toArray()); // the phones have theirs
     const want = Object.fromEntries(res.map(r => [`${NEXT}:${propOf(String(r.ct))}`, r.rep]));
     expect(Object.fromEntries(locks.map(l => [String(l._id), l.rep]))).toEqual(want);
     // another server holds a free property for Daniel: Maya's next batch never takes it

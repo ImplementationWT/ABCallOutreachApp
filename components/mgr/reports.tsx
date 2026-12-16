@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  CTS, DAY, P, REPS, REPORT_METRICS, TODAY, appCallSource, campsName, dailyReport, dailySeries, docOf, dupCheck, elig, first, fmtRate, fmtS, fmtT, fmtWD, listOf, openOf, ownerOf, pacificDay, trend,
+  CTS, DAY, P, REPS, REPORT_METRICS, TODAY, appCallSource, audienceReport, campsName, dailyReport, dailySeries, docOf, dupCheck, elig, first, fmtRate, fmtS, fmtT, fmtWD, listOf, openOf, ownerOf, pacificDay, trend,
   nameOf, type ReportKey, type ReportMetrics, type RepKey,} from '@/lib/domain';
 import { on } from '@/lib/state/actions';
 import { S } from '@/lib/state/store';
@@ -168,6 +168,20 @@ function Delta({ m, prev, k, day }: { m: ReportMetrics; prev: ReportMetrics; k: 
   return <small className={`rtrend ${t > 0 ? 'up' : t < 0 ? 'down' : ''}`} data-trend={t}>{t > 0 ? '▲ ' : t < 0 ? '▼ ' : ''}{t === 0 ? 'Same' : Math.abs(t) + (isRate(k) ? ' pts' : '')} vs {fmtS(day)} ({val(prev, k)})</small>;
 }
 
+/** The day's numbers by initiative and audience. */
+function AudienceTable({ day }: { day: string }) {
+  const rows = audienceReport(appCallSource, day), ms = REPORT_METRICS.filter(x => x.k !== 'convos');
+  return <div className="card vcard" data-report-audiences><h3><Icon n="target" s={16} />By initiative and audience</h3>
+    <div className="overflow-x-auto"><table className="ptbl"><tbody>
+      <tr><th>Audience</th>{ms.map(x => <th key={x.k} className="n">{x.n}</th>)}</tr>
+      {rows.flatMap(r => [
+        <tr key={'i:' + r.ini} className="tot"><td>{r.ini || 'In no audience'}</td>{ms.map(x => <td key={x.k} className="n">{val(r.m, x.k)}</td>)}</tr>,
+        ...r.auds.map(a => <tr key={a.k} data-aud-row={a.k}><td>{a.n}</td>{ms.map(x => <td key={x.k} className="n">{val(a.m, x.k)}</td>)}</tr>),
+      ])}
+    </tbody></table></div>
+  </div>;
+}
+
 export function ReportsPage() {
   const day = reportDay(), today = pacificDay();
   const r = dailyReport(appCallSource, day);
@@ -200,6 +214,7 @@ export function ReportsPage() {
       <CallsByRep rows={r.reps} prevDay={r.prevDay} />
       <RatesByRep rows={r.reps} prevDay={r.prevDay} />
     </div>
+    <AudienceTable day={day} />
     <TeamTrend series={series} day={day} />
   </>;
 }

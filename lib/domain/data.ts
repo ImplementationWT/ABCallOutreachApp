@@ -7,6 +7,7 @@ import { AUDS, type AudKey } from './catalogs';
 import { T0, addDays, iso, p2, getClock, isoT } from './dates';
 import type { PersonKey, RepKey } from './people';
 import type { Handoff } from './handoff';
+import { normalizePhone } from './phone';
 import { pick, rint } from './seed';
 
 export type PhoneSt = 'untested' | 'ok' | 'bad';
@@ -21,6 +22,8 @@ export type Property = {
   owner?: string | null; sourceId?: number; city?: string; state?: string; zip?: string; outreachStatus?: string; propType?: string;
   purchaseDate?: string | null; purchaseType?: string | null; purchaseAmount?: number | null; mortgageAmount?: number | null;
   cashBuyer?: boolean; possibleDup?: boolean;
+  /** Found in monday with this address, "Board: item" (Deals or Active Leads; monday.ts). */
+  mnd?: string | null;
 };
 /** One contact per person. An owner of several properties is ONE document with `props` (all of them,
  * `prop` first); in memory it is opened into one entry per property (a "slot", see snapshot.ts):
@@ -32,7 +35,8 @@ export type Contact = {
   phones: Phone[]; email: string; out: string | null; lastAt: string | null; nextAt: string | null;
   att: number; rep: PersonKey | null; dnc: boolean; supp: boolean;
   stop: { why: string; by: string | null } | null;
-  res: { rep: RepKey; date: string } | null;
+  /** aud: the audience it was assigned from (reps with percentages). */
+  res: { rep: RepKey; date: string; aud?: string } | null;
   note: string;
   /** Date and time of the follow-up the contact asked for ('YYYY-MM-DDTHH:MM'); nextAt is its day. */
   fuAt?: string | null;
@@ -44,12 +48,14 @@ export type Contact = {
   mailAddr?: string | null; mailCity?: string | null; mailState?: string | null; mailZip?: string | null;
   /** Hand-off to sales (a deal in monday through n8n), by property: kept on the person (handoff.ts). */
   handoff?: Record<string, Handoff>;
+  /** The person was found in monday by phone or email, "Board: item" (Deals or Active Leads; monday.ts). */
+  mnd?: string | null;
 };
 /** The outreach state a slot keeps for its own property (the rest of the contact is the person). */
 export const SLOT_KEYS = ['out', 'lastAt', 'nextAt', 'att', 'rep', 'stop', 'note', 'fuAt', 'react'] as const;
 export type SlotState = Pick<Contact, (typeof SLOT_KEYS)[number]>;
 /** key: the id the browser gives each save, so a double submission is saved once. */
-export type Call = { id: number; ct: string; rep: PersonKey; at: string; out: string; note: string; ph: string; live?: boolean; fx?: string[]; key?: string };
+export type Call = { id: number; ct: string; rep: PersonKey; at: string; out: string; note: string; ph: string; live?: boolean; fx?: string[]; key?: string; aud?: string };
 export type Lead = { k: string; prop: string; ct: string; rep: PersonKey; at: string; out: string; note: string; src: string; fresh?: boolean };
 export type SyncEntry = { at: string; board: string; item: string; what: string };
 
@@ -90,6 +96,28 @@ const ctIx = indexed(CTS, a => {
   }
   return { byK, byProp, byOwner };
 });
+
+/* Numbers shared by different people: for each contact, its numbers that someone else has too. */
+type PhoneUse = { c: Contact; i: number };
+const sharedIx = indexed(CTS, a => {
+  const byNum = new Map<string, PhoneUse[]>();
+  for (const c of a) c.phones.forEach((p, i) => { const n = normalizePhone(p.n); if (n) { const l = byNum.get(n); if (l) l.push({ c, i }); else byNum.set(n, [{ c, i }]); } });
+  const out = new Map<string, { i: number; all: PhoneUse[] }[]>();
+  for (const all of byNum.values()) {
+    if (new Set(all.map(u => u.c.base || u.c.k)).size < 2) continue;
+    for (const { c, i } of all) { const l = out.get(c.k); if (l) l.push({ i, all }); else out.set(c.k, [{ i, all }]); }
+  }
+  return out;
+});
+/** The numbers of a contact changed: the indexes are built again. */
+export const contactsChanged = () => { gen++; };
+/** Another person who shares a working number with `c` and meets `test`. */
+export function samePhone(c: Contact, test: (x: Contact) => boolean): Contact | undefined {
+  for (const { i, all } of sharedIx().get(c.k) || []) {
+    if (c.phones[i]?.st === 'bad') continue;
+    for (const u of all) if ((u.c.base || u.c.k) !== (c.base || c.k) && u.c.phones[u.i]?.st !== 'bad' && test(u.c)) return u.c;
+  }
+}
 
 export function mkPhone(aud: AudKey) {
   let n: string;

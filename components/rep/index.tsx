@@ -4,7 +4,7 @@
 import { Fragment } from 'react';
 import type React from 'react';
 import {
-  AUDS, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, PRI, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
+  AUDS, audienceSplit, profileOf, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, PRI, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
   callsOn, campName, emptyReason, campsOf, ctsOf, demoN, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
   dialable, fullAddr, getClock, historyOf, lastCallOf, isoT, listOf, mOf, openOf, ownerOf, phIdx, priOf, propStatus, relDay,
   nameOf, type Contact, type Property, type RepKey,} from '@/lib/domain';
@@ -14,7 +14,7 @@ import { CallLink } from './CallLink';
 import { myFollowUps, queueSort } from '@/lib/state/rep';
 import { S, bump } from '@/lib/state/store';
 import { Sidebar } from '@/components/shell/Sidebar';
-import { AudPill, Bar, DateField, Icon, Kv, OutPill, P2Tag, PageHeader, Pill, PrTag, StPill, paged } from '@/components/ui';
+import { AudiencePills, Bar, DateField, Icon, Kv, OutPill, P2Tag, PageHeader, Pill, PrTag, StPill, paged } from '@/components/ui';
 
 const repCamps = () => campsOf(S.user);
 /* Render-time writes to S, as in the artifact (default selection and the draft of a contact). */
@@ -43,13 +43,13 @@ function RepToday() {
 function RepStart() {
   const u = S.user, cs = listOf(u), cps = repCamps();
   const own = cs.filter(c => ownerOf(c) === u).length;
-  const why = emptyReason(u);
+  const why = emptyReason(u), pr = profileOf(u);
   return <>
     <PageHeader t="My Outbound Dashboard" sub={fmtWD(TODAY)} acts={<Pill t="Not Started" cls="dot" />} />
     <div className="startw"><div className="sico"><Icon n="headset" s={30} /></div><h2>Ready to start calling?</h2><p>Start your workday to receive your first daily allocation of eligible contacts. They are reserved for you, so nobody else calls them today.</p><button className="btn pri" {...on('startday')} disabled={S.loadingMore} aria-busy={S.loadingMore}>{S.loadingMore ? <span className="ld-spin" aria-hidden="true" /> : <Icon n="play" s={16} />}{S.loadingMore ? 'Getting your contacts…' : 'Start Workday'}</button>
       {why ? <div className="nextstep grey mt-[14px] text-left" data-empty={why.k}><span className="ic"><Icon n="info" s={17} /></span><div><b>{why.t}</b><small>{why.d}</small></div></div> : null}
       <div className="pre"><Pill t={cs.length + ' contacts waiting'} cls="green" />{own ? <Pill t={own + ' are your follow-ups'} cls="red" /> : null}{cps.map(c => <Pill key={c.k} t={campName(c)} cls="blue" />)}</div></div>
-    <p className="sm muted text-center">Your list comes from your active campaigns with Andrew’s rules. Daily allocation per rep: {CFG.first} contacts ({demoN(CFG.first)} in this demo, scaled to its data).</p>
+    <p className="sm muted text-center">Your list comes from your active campaigns with Andrew’s rules. {pr ? `Your daily capacity: ${pr.cap} contacts, in batches of ${pr.batch}.` : `Daily allocation per rep: ${CFG.first} contacts${CFG.scale === 1 ? '' : ` (${demoN(CFG.first)} in this demo, scaled to its data)`}.`}</p>
   </>;
 }
 function RepEnded() {
@@ -113,13 +113,14 @@ function RepDetail({ c }: { c: Contact }) {
   const pr = priOf(c);
   const dr = draftOf(c.k);
   const sibs = ctsOf(p.k).filter(x => x !== c);
-  const ix = phIdx(c);
+  const ix = phIdx(c), good = c.phones.filter(x => x.st !== 'bad').length;
+  const aud = audienceSplit(c).main;
   const needsFu = !!dr.out && !!OUT[dr.out]?.needsFollowUp, fu = fuOf(dr), fuPast = !!fu && fu <= isoT(getClock()), fuOk = !needsFu || (!!fu && !fuPast);
   return <>
     <div className="dcard"><div className="dh"><div><h2>{c.n}</h2><p>{roleOf(c)}, {fullAddr(p)}</p><div className="pills">
       {call || removed ? null : <PrTag pr={pr} sm />}{call || removed ? null : <Pill t={`${pr}: ${PRI[pr].n}`} />}
       {ownerOf(c) === u && !call ? <Pill t={pr === 'P1' ? 'Your follow-up, due today' : 'Your undecided contact'} cls={pr === 'P1' ? 'red' : 'violet'} /> : null}
-      <AudPill a={p.aud} /><Pill t={`Attempt ${call ? c.att : c.att + 1} of ${CFG.maxAtt}`} />
+      <AudiencePills c={c} /><Pill t={`Attempt ${call ? c.att : c.att + 1} of ${CFG.maxAtt}`} />
     </div></div><div className="acts"><button className="btn sec sm" {...on('openprop', p.k)}><Icon n="home" s={14} />Open property</button></div></div></div>
     {removed
       ? <div className="nextstep red"><span className="ic"><Icon n="ban" s={17} /></span><div><b>Do not call: removed from your list</b><small>{c.stop ? c.stop.why : 'The property is with AB sales'}. The rule removes every other contact of a property when one says no or becomes a lead.</small></div></div>
@@ -130,7 +131,7 @@ function RepDetail({ c }: { c: Contact }) {
         </>
         : <>
           <div className="dcard"><h3><Icon n="call" s={16} />Phone{c.phones.length > 1 ? 's' : ''}<span className="r"><P2Tag t="Phase 2: Enrich finds more numbers" /></span></h3><div className="phones">
-            {c.phones.map((x, i) => <div key={i} className={`ph-r ${x.st === 'bad' ? 'bad' : ''}`}><div><b>{x.n}</b><small>{x.st === 'bad' ? 'Wrong number' : x.st === 'ok' ? 'Worked before' : 'Not tried yet'}{i === ix ? ', next to call' : ''}</small></div><div className="r">{x.st === 'bad' ? <Pill t="Wrong" cls="red" /> : <CallLink c={c} i={i} className={`btn ${i === ix ? 'pri' : 'sec'} sm`} label={`Call ${x.n}`}><Icon n="call" s={14} />Call</CallLink>}</div></div>)}
+            {c.phones.map((x, i) => <div key={i} className={`ph-r ${x.st === 'bad' ? 'bad' : ''}`}><div><b>{x.n}</b><small>{x.st === 'bad' ? 'Wrong number' : x.st === 'ok' ? 'Worked before' : 'Not tried yet'}{i === ix ? ', next to call' : ''}</small></div><div className="r">{x.st === 'bad' ? <Pill t="Wrong" cls="red" /> : <CallLink c={c} i={i} className={`btn ${i === ix ? 'pri' : 'sec'} sm`} label={`Call ${x.n}`}><Icon n="call" s={14} />Call</CallLink>}{x.st !== 'bad' && good > 1 ? <button className="btn ghost sm" {...on('phbad', `${c.k}|${i}`)} disabled={S.loadingMore} aria-label={`Mark ${x.n} as a wrong number`} title="Only this number is marked wrong; the contact stays in your list">Wrong number</button> : null}</div></div>)}
           </div>
             {c.calling && c.callPh != null && c.phones[c.callPh] ? <div className="oncall"><span className="dotc" /><div><b>Calling {c.phones[c.callPh].n}</b> from {dialer.via}, dialed at {fmtT(c.calling)}. Record the result below when you hang up.</div></div> : null}</div>
           <div className="dcard"><h3><Icon n="edit" s={16} />Result of the call</h3>
@@ -140,10 +141,11 @@ function RepDetail({ c }: { c: Contact }) {
             {dr.out ? <div className="effect"><b>When you save</b><ul>{effectsOf(c, dr.out, fu || dr.fu).map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null}
             <div className="savebar"><span className="sm muted">{dr.out ? '' : 'Pick a result to save.'}{needsFu && !fu ? 'Pick the call back date and time.' : ''}{needsFu && fuPast ? 'The call back must be later than now.' : ''}</span><span className="sp" /><button className="btn pri" {...on('saveout', c.k)} disabled={!(dr.out && fuOk)}><Icon n="check" s={15} />Save and next</button></div></div>
         </>}
-    <div className="dcard"><h3><Icon n="home" s={16} />The property<span className="r"><StPill s={propStatus(p)} /></span></h3><div className="grid4"><Kv l="Permit" v={p.permit === 'None' ? 'No permit yet' : p.permit} sub={p.permitDate ? fmtD(p.permitDate) : ''} /><Kv l="Construction started" v={p.started} /><Kv l="Audience" v={AUDS[p.aud].s} /><Kv l="Owner since" v={p.since ?? "—"} /></div>
+    <div className="dcard"><h3><Icon n="home" s={16} />The property<span className="r"><StPill s={propStatus(p)} /></span></h3><div className="grid4"><Kv l="Permit" v={p.permit === 'None' ? 'No permit yet' : p.permit} sub={p.permitDate ? fmtD(p.permitDate) : ''} /><Kv l="Construction started" v={p.started} /><Kv l="Area" v={AUDS[p.aud].s} /><Kv l="Owner since" v={p.since ?? "—"} /></div>
       <div className="lbl mt-[12px]">Other contacts at this property</div>{sibs.length ? <div className="octs">{sibs.map(x => <SibRow key={x.k} x={x} u={u} />)}</div> : <p className="sm muted">No other contacts.</p>}</div>
     <div className="dcard"><h3><Icon n="clock" s={16} />History at this property</h3><HistList pk={p.k} /></div>
-    <div className="dcard"><h3><Icon n="file" s={16} />Script: {AUDS[p.aud].n}<span className="r"><button className="btn ghost sm" {...on('togscript')}>{S.f.script ? 'Hide' : 'Show'}</button></span></h3>{S.f.script ? <><div className="script">{scriptFor(c, p, u)}</div><p className="sm muted mt-[6px]">Draft script written for the demo. AB sets the real one per campaign.</p></> : <p className="sm muted">The campaign script, with the contact’s name and address filled in.</p>}</div>
+    {aud?.offer ? <div className="dcard" data-offer><h3><Icon n="star" s={16} />Offer: {aud.n}</h3><p className="sm m-0 whitespace-pre-wrap">{aud.offer}</p></div> : null}
+    <div className="dcard"><h3><Icon n="file" s={16} />Script: {aud?.script ? aud.n : AUDS[p.aud].n}<span className="r"><button className="btn ghost sm" {...on('togscript')}>{S.f.script ? 'Hide' : 'Show'}</button></span></h3>{S.f.script ? <><div className="script">{scriptFor(c, p, u)}</div>{aud?.script ? null : <p className="sm muted mt-[6px]">Draft script. The real one is set in the audience, in Campaign Management.</p>}</> : <p className="sm muted">The campaign script, with the contact’s name and address filled in.</p>}</div>
     <div className="dcard border-dashed"><h3><Icon n="spark" s={16} />With the phone provider <P2Tag /></h3><p className="sm muted">The call is dialed and logged by the provider, so start, end and duration are verified. If the provider gives a transcript, the AI writes the summary, suggests the result and the next step, and schedules the follow-up. The rep only confirms.</p><div className="mt-[8px] flex gap-[8px] flex-wrap"><button className="btn p2 sm" {...on('view', 'p2')}><Icon n="spark" s={14} />See it in Calling and AI</button></div></div>
   </>;
 }
@@ -167,7 +169,8 @@ export function HistList({ pk }: { pk: string }) {
   </ul>;
 }
 function scriptFor(c: Contact, p: Property, u: RepKey) {
-  const fn = c.n.split(' ')[0];
+  const fn = c.n.split(' ')[0], own = audienceSplit(c).main?.script;
+  if (own) return own.replaceAll('{first_name}', c.firstName || fn).replaceAll('{rep}', first(u)).replaceAll('{address}', p.addr || 'your property').replaceAll('{area}', AUDS[p.aud].s);
   const bg = { pp: 'Pacific Palisades', sm: 'Sunset Mesa', mb: 'Malibu', ad: 'Altadena' }[p.aud];
   return `Hi ${fn}, this is ${first(u)} with Arzuman Brothers. We are a design-build firm rebuilding homes in ${bg} after the January 2025 fires, and we are building in your neighborhood right now.\n\nI am calling about ${p.addr || "your property"}. ${p.permit === 'Permit Issued' ? 'I saw your permit was issued, congratulations. Do you already have a builder for the construction?' : p.permit === 'Plans Submitted' ? 'I saw your plans are submitted. Where are you in the process?' : 'Have you started planning the rebuild?'}\n\nWe handle everything from plans and permits to construction. Would it help to have someone from our team walk you through how that works and what it could cost?\n\nIf yes: set the result to Interested and note the best time and email.\nIf not now: ask when it would make sense to call back and set a Follow Up.`;
 }

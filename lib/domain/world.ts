@@ -11,6 +11,7 @@ import { DEFAULT_OUTCOMES } from './outcomes';
 import { CTS, LEADS, LN, FN, OTHER_ROLES, PROPS, SEQ, SYNC, ctsOf, mkCt, mkPhone, mkProp, P, resetData, syncLog, type Contact, type Phone } from './data';
 import { D, T0, TODAY, WDL, addBiz, addDays, fmtS, fmtWD, iso, p2, setClock, setToday, subBiz } from './dates';
 import { DAY, freeGroups, load, openOf, pastAt, pastCall, recallOf, reserve, resetDays, saveOutcome } from './engine';
+import { defaultAudiences, setAudiences } from './audiences';
 import { campsOf, resetCampaigns } from './campaigns';
 import { CFG, demoN, resetRules } from './rules';
 import { buildDaym, resetDaym } from './metrics';
@@ -28,6 +29,7 @@ export function buildWorld(t0: Date = new Date()) {
   // The demo's team and campaigns (demo.ts): the app itself loads its people from the database
   setPeople(structuredClone(DEMO_PEOPLE));
   resetSeed(); resetData(); resetDays(); resetCampaigns(); resetRules(); resetDaym(); setClock(new Date(T0));
+  setAudiences(defaultAudiences());
   CAMPS.push(...demoCampaigns());
   setOutcomes(DEFAULT_OUTCOMES);
   const ago = (days: number) => iso(addDays(T0, -days));

@@ -1,4 +1,4 @@
-/* Builds integrations/n8n/lead-handoff.json (the workflow to import in n8n) from src/lib.js.
+/* Builds the workflows to import in n8n: lead-handoff.json (from src/lib.js) and daily-jobs.json.
  *   node integrations/n8n/build.mjs
  * The Code nodes carry src/lib.js and a few lines each. The monday nodes are HTTP Request nodes with
  * the "monday.com API" credential type and NO credential inside: you pick it when you import. */
@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const lib = readFileSync(join(here, 'src/lib.js'), 'utf8').replace(/^export /gm, '');
+const lib = readFileSync(join(here, 'src/lib.js'), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '');
 const code = body => `${lib}\n// ----- This node -----\n${body.trim()}\n`;
 
 let x = 0;
@@ -146,3 +146,35 @@ const wf = {
 };
 writeFileSync(join(here, 'lead-handoff.json'), JSON.stringify(wf, null, 2) + '\n');
 console.log(`lead-handoff.json: ${nodes.length} nodes`);
+
+/* ----- daily-jobs.json: the two daily emails and the reading of monday -----
+ * Each schedule asks the app for its job (POST /api/jobs); the app decides and prepares, n8n only
+ * sends. Pacific time (the workflow's time zone), Monday to Saturday like the calling hours. */
+x = 0;
+const job = (name, type, typeVersion, parameters, position) => ({ parameters, id: `daily-jobs-${String(++x).padStart(2, '0')}`, name, type, typeVersion, position });
+const at = (name, expression, y) => job(name, 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [{ field: 'cronExpression', expression }] } }, [0, y]);
+const askApp = (name, kind, y) => job(name, 'n8n-nodes-base.httpRequest', 4.2, {
+  method: 'POST', url: 'https://outreach.arzumanbrothers.com/api/jobs',
+  sendHeaders: true, headerParameters: { parameters: [{ name: 'X-Webhook-Secret', value: 'PASTE_THE_SHARED_SECRET_HERE' }] },
+  sendBody: true, specifyBody: 'json', jsonBody: JSON.stringify({ kind }), options: { timeout: 120000 },
+}, [240, y]);
+const daily = {
+  name: 'Call Outreach: daily emails and monday check',
+  nodes: [
+    at('7:30 AM', '30 7 * * 1-6', 0), askApp('App: call lists', 'lists', 0),
+    at('7:00 PM', '0 19 * * 1-6', 200), askApp('App: daily summary', 'summary', 200),
+    at('Every hour', '0 5-19 * * 1-6', 400), askApp('App: check monday', 'monday', 400),
+    job('One item per email', 'n8n-nodes-base.code', 2, { jsCode: 'return ($input.first().json.emails || []).map(e => ({ json: e }));' }, [480, 100]),
+    job('Send email', 'n8n-nodes-base.emailSend', 2.1, { fromEmail: 'PASTE_THE_SENDER_HERE', toEmail: '={{ $json.to }}', subject: '={{ $json.subject }}', emailFormat: 'html', html: '={{ $json.html }}', options: { appendAttribution: false } }, [720, 100]),
+  ],
+  connections: {
+    '7:30 AM': C('App: call lists'), '7:00 PM': C('App: daily summary'), 'Every hour': C('App: check monday'),
+    'App: call lists': C('One item per email'), 'App: daily summary': C('One item per email'), 'One item per email': C('Send email'),
+  },
+  active: false,
+  settings: { executionOrder: 'v1', timezone: 'America/Los_Angeles' },
+  meta: { templateCredsSetupCompleted: false },
+  tags: [],
+};
+writeFileSync(join(here, 'daily-jobs.json'), JSON.stringify(daily, null, 2) + '\n');
+console.log(`daily-jobs.json: ${daily.nodes.length} nodes`);

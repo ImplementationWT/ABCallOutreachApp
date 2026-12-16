@@ -2,7 +2,7 @@
 /* ===== COMMON PIECES ===== (artifact/app.html): ico, pill and its variants, av, head, statF, kv,
  * prTag, p2tag, bar, picker, datef, phaseBan. */
 import type React from 'react';
-import { AUDS, OUT, PEO, PRI, ST_TONE, fmtS, fmtWD, type AudKey, type PersonKey, type Pri, type Property, type Status } from '@/lib/domain';
+import { AUDS, audienceSplit, OUT, PEO, PRI, ST_TONE, fmtS, fmtWD, type AudKey, type Contact, type PersonKey, type Pri, type Property, type Status } from '@/lib/domain';
 import { on, registerDate } from '@/lib/state/actions';
 import { PAGE_SIZES, S } from '@/lib/state/store';
 import { IC } from './icons';
@@ -34,6 +34,11 @@ const TONE: Record<string, string> = { g: 'green', a: 'amber', r: 'red', b: 'blu
 export const OutPill = ({ o }: { o: string | null }) => o ? <Pill t={o} cls={TONE[OUT[o].tone]} /> : <Pill t="Never called" />;
 export const StPill = ({ s }: { s: Status }) => <Pill t={s} cls={ST_TONE[s] + ' dot'} />;
 export const AudPill = ({ a }: { a: AudKey }) => <Pill t={AUDS[a].s} cls="blue" />;
+/** A contact's main audience and the others it is in. */
+export function AudiencePills({ c }: { c: Contact }) {
+  const { main, others } = audienceSplit(c);
+  return <>{main ? <Pill t={main.n} cls="blue" /> : <Pill t="In no audience" />}{others.length ? <Pill t={'Also in ' + others.map(a => a.n).join(', ')} /> : null}</>;
+}
 export const PermitPill = ({ p }: { p: Property }) => p.permit === 'Permit Issued' ? <Pill t={'Permit Issued ' + fmtS(p.permitDate)} cls="green" /> : p.permit === 'Plans Submitted' ? <Pill t={'Plans Submitted ' + fmtS(p.permitDate)} cls="amber" /> : <Pill t="No permit yet" />;
 export const P2Tag = ({ t = 'Phase 2' }: { t?: string }) => <span className="p2tag"><Icon n="layers" s={11} />{t}</span>;
 export function Bar({ n, d, cls = '' }: { n: number; d: number; cls?: string }) {

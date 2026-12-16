@@ -7,7 +7,8 @@
  */
 import type React from 'react';
 import {
-  C, CAMPS, CFG, DAY, OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
+  AUDIENCES, C, CAMPS, CFG, DAY, DEFAULT_ORDER, EMAIL, FIELDS, OPS, audBy, audienceError, initiatives, mailRules, newAudKey, newProfile, profileAuds, profileError, type Cond, type RepProfile,
+  OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
   campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
   startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
 import { TOUR } from '@/lib/domain/tour';
@@ -32,7 +33,7 @@ export const registerDate = (k: string, fn: (v: string) => void) => { DK[k] = fn
 const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
-  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', handoffretry: 'mgr.manage',
+  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', newaud: 'mgr.manage', audedit: 'mgr.manage', audsave: 'mgr.manage', iniedit: 'mgr.manage', inisave: 'mgr.manage', profedit: 'mgr.manage', profsave: 'mgr.manage', mailset: 'mgr.manage', handoffretry: 'mgr.manage',
   reopen: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
@@ -59,7 +60,7 @@ export const on = (act: string, v?: string | number) => ({
   },
 });
 /** Props for an input: <input {...inp('srch.pool')}>. Bumps only where the artifact re-rendered. */
-const RERENDER_IN = ['srch', 'popq', 'ran', 'ncgoal', 'ncname'];
+const RERENDER_IN = ['srch', 'popq', 'ran', 'ncgoal', 'ncname', 'audtxt', 'audval', 'prof'];
 export const inp = (spec: string) => ({
   'data-in': spec,
   onInput: (e: React.FormEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -111,11 +112,11 @@ async function startWorkday(u: RepKey) {
 }
 A.reopenday = () => { void serverAct({ action: 'reopenday', rep: S.user }); return false; };
 /** Runs a server action (lib/db/work.ts), reloads the data and calls `then` with the answer. */
-async function serverAct(body: Record<string, unknown>, then?: (r: Record<string, unknown>) => void) {
+async function serverAct(body: Record<string, unknown>, then?: (r: Record<string, unknown>) => void, url?: string) {
   if (S.loadingMore) return;
   S.loadingMore = true; bump();
   try {
-    const r = await work(body);
+    const r = await work(body, url);
     if (r.error) { toast(r.error); return; }
     await loadState(true);
     then?.(r);
@@ -134,6 +135,7 @@ async function reqMore(u: RepKey) {
   if (!r) { toast('Could not reach the server. Try again'); return; }
   if (!r.ok) { const n = r.n!; toast(`${n} contact${n > 1 ? 's' : ''} still need${n > 1 ? '' : 's'} a result before you get more`); return; }
   await loadState(true);
+  if (!r.n && r.cap) { toast(`You reached your daily capacity of ${r.cap} contacts`); bump(); return; }
   if (!r.n) { toast('No more eligible contacts in your campaign today'); bump(); return; }
   const first = openOf(u).sort(queueSort)[0];
   S.sel[u] = first ? first.k : S.sel[u];
@@ -142,6 +144,12 @@ async function reqMore(u: RepKey) {
 }
 A.endday = () => { void serverAct({ action: 'endday', rep: S.user }, r => { const n = Number(r.n); toast(n ? `${n} contacts not called went back to the pool` : 'Workday ended'); }); return false; };
 A.dial = v => { const [k, i] = v.split('|'); const c = C(k); c.calling = isoT(nowT()); c.callPh = Number(i); };
+/* One number of the contact is wrong: the server marks only that one and the contact stays in the list. */
+A.phbad = v => {
+  const [k, i] = v.split('|'), c = C(k), n = Number(i);
+  void serverAct({ action: 'badphone', rep: S.user, ct: k, ph: n, dialed: !!c.calling && c.callPh === n }, r => toast(`${r.n} marked wrong. The contact stays in your list with the other numbers`));
+  return false;
+};
 A.setout = v => { const [k, o] = v.split('|'); const dr = S.draft[k]; dr.out = dr.out === o ? null : o; if (OUT[o]?.needsFollowUp && !dr.fu) dr.fu = null; };
 IN.note = (v, k) => { S.draft[k].note = v; };
 A.togscript = () => { S.f.script = !S.f.script; };
@@ -184,7 +192,7 @@ const firstPages = () => { for (const k of Object.keys(S.pg)) S.pg[k].i = 0; };
 A.pgo = v => { const [k, i] = v.split('|'); (S.pg[k] ||= { i: 0, n: PAGE_SIZES[0] }).i = Math.max(0, Number(i) || 0); };
 A.pgn = v => { const [k, n] = v.split('|'); S.pg[k] = { i: 0, n: PAGE_SIZES.includes(Number(n)) ? Number(n) : PAGE_SIZES[0] }; };
 /* A new campaign starts with every active rep: the manager takes out who should not work it. */
-A.newcamp = () => { S.modal = { k: 'newcamp', n: '', auds: ['pp'], reps: [...REPS], goal: 1 }; };
+A.newcamp = () => { S.modal = { k: 'newcamp', n: '', auds: AUDIENCES.filter(a => a.active).slice(0, 1).map(a => a.k), reps: [...REPS], goal: 1 }; };
 /* Edit a campaign that is not ended: name, audiences, reps and goal (the same form as New campaign). */
 A.campedit = v => { const c = CAMPS.find(x => x.k === v); if (!c || c.status === 'ended') return; S.modal = { k: 'newcamp', edit: c.k, n: c.n || '', auds: [...c.auds], reps: [...c.reps], goal: c.goal }; };
 A.ncaud = v => { const a: string[] = S.modal!.auds; S.modal!.auds = a.includes(v) ? a.filter(x => x !== v) : a.concat(v); };
@@ -213,6 +221,81 @@ A.camppause = v => { const c = campBy(v); if (!c || c.status !== 'active') retur
 A.campresume = v => { const c = campBy(v); if (!c || c.status !== 'paused') return; c.status = 'active'; c.since = TODAY; toast(`${campName(c)} is active again`); };
 A.campend = v => { S.modal = { k: 'endcamp', c: v }; };
 A.campenddone = () => { const c = campBy(S.modal!.c); S.modal = null; if (!c || c.status === 'ended') return; c.status = 'ended'; c.since = TODAY; toast(`${campName(c)} ended. Its history is kept`); };
+/* ----- Audiences and initiatives (Campaign Management) ----- */
+const firstCond = (): Cond => ({ f: 'zone', op: 'is', v: [] });
+const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], order: [...DEFAULT_ORDER], script: '', offer: '', active: true, ...x }; };
+A.newaud = () => audForm({});
+A.audedit = v => { const a = audBy(v); if (a) { const { k, ...x } = structuredClone(a); audForm({ ...x, edit: k }); } };
+/** "group|condition|value": the condition, and the value. */
+const condAt = (v: string): [Cond, string] => { const [g, i, ...rest] = v.split('|'); return [S.modal!.any[Number(g)][Number(i)], rest.join('|')]; };
+A.audfield = v => { const [x, f] = condAt(v); x.f = f; x.op = OPS[FIELDS[f].t][0][0]; x.v = []; };
+A.audop = v => { const [x, op] = condAt(v); x.op = op; if (FIELDS[x.f].t !== 'opt') x.v = []; };
+A.audopt = v => { const [x, o] = condAt(v); x.v = x.v.includes(o) ? x.v.filter(y => y !== o) : [...x.v, o]; };
+IN.audval = (v, k) => { const [g, i] = k.split('.').map(Number); (S.modal!.any as Cond[][])[g][i].v = v.trim() ? [v.trim()] : []; };
+IN.audtxt = (v, k) => { S.modal![k] = v; };
+A.audini = v => { S.modal!.ini = v.slice(2); };
+A.audact = v => { S.modal!.active = v === '1'; };
+A.audaddc = v => { S.modal!.any[Number(v)].push(firstCond()); };
+A.audaddg = () => { S.modal!.any.push([firstCond()]); };
+A.auddelc = v => {
+  const [g, i] = v.split('|').map(Number), any = S.modal!.any as Cond[][];
+  any[g].splice(i, 1);
+  if (!any[g].length) { if (any.length > 1) any.splice(g, 1); else any[g].push(firstCond()); }
+  S.modal!.ver++;
+};
+A.audorder = v => { const o = S.modal!.order as string[]; S.modal!.order = o.includes(v) ? o.filter(x => x !== v) : [...o, v]; };
+A.audsave = () => {
+  const m = S.modal!, a = { n: m.n.trim(), ini: m.ini, any: m.any, order: m.order.length ? m.order : [...DEFAULT_ORDER], script: m.script.trim(), offer: m.offer.trim(), active: m.active };
+  const err = audienceError(a);
+  if (err) { toast(err); return; }
+  const cur = m.edit && audBy(m.edit);
+  if (cur) Object.assign(cur, a); else AUDIENCES.push({ k: newAudKey(), ...a });
+  S.modal = null; toast(cur ? `${a.n} saved. The next allocation uses it` : `${a.n} created. Add it to a campaign to assign its contacts`);
+};
+type IniRow = { id: number; o: string; n: string };
+A.iniedit = () => { const l = initiatives(); S.modal = { k: 'inis', rows: l.map((n, id): IniRow => ({ id, o: n, n })), seq: l.length }; };
+IN.ini = (v, k) => { const r = (S.modal!.rows as IniRow[]).find(x => x.id === Number(k)); if (r) r.n = v; };
+A.iniadd = () => { S.modal!.rows.push({ id: S.modal!.seq++, o: '', n: '' }); };
+A.inidel = v => { S.modal!.rows = (S.modal!.rows as IniRow[]).filter(r => r.id !== Number(v)); };
+A.inisave = () => {
+  const rows = (S.modal!.rows as IniRow[]).map(r => ({ ...r, n: r.n.trim() })).filter(r => r.n || r.o);
+  if (rows.some(r => !r.n)) { toast('Every initiative needs a name'); return; }
+  if (new Set(rows.map(r => r.n.toLowerCase())).size < rows.length) { toast('Two initiatives have the same name'); return; }
+  const to = new Map(rows.filter(r => r.o).map(r => [r.o, r.n]));
+  for (const a of AUDIENCES) a.ini = to.get(a.ini) ?? a.ini;
+  CFG.inis = rows.map(r => r.n);
+  S.modal = null; toast('Initiatives saved');
+};
+
+/* ----- Assignment by rep, call results and daily emails (Global Assignment Rules) ----- */
+A.profedit = v => { const p = CFG.reps?.[v] ?? newProfile(); S.modal = { k: 'prof', r: v, cap: p.cap, batch: p.batch, pct: Object.fromEntries(profileAuds(v).map(a => [a.k, p.pct[a.k] ?? 0])) }; };
+IN.prof = (v, k) => { const n = Number(v) || 0, m = S.modal!; if (k.startsWith('pct.')) m.pct[k.slice(4)] = n; else m[k] = n; };
+A.profsave = v => {
+  const m = S.modal!, p: RepProfile = { cap: m.cap, batch: m.batch, pct: { ...m.pct }, on: v === 'on' }, err = p.on ? profileError(p) : null;
+  if (err) { toast(err); return; }
+  CFG.reps = { ...CFG.reps, [m.r]: p };
+  S.modal = null; toast(p.on ? `Percentages of ${nameOf(m.r)} active. The next allocation uses them` : `Draft saved: ${nameOf(m.r)} follows the common rule`);
+};
+/** Changes the waiting time of a call result in the catalog (saved by the server, like the rest of it). */
+export const setRecall = (name: string, x: { recallDays?: number; calendarDays?: boolean }) => {
+  if (!can('mgr.manage')) { denied(); return; }
+  void serverAct({ action: 'update', name, ...x }, () => toast(`${name}: waiting time saved`), '/api/outcomes');
+};
+A.mailset = v => {
+  const [k, x] = v.split('|'), m = mailRules();
+  if (k === 'summary' && x === '1' && !m.to.length) { toast('Write who gets the summary first'); return; }
+  CFG.mail = { ...m, [k]: x === '1' }; toast('Daily emails saved');
+};
+/* The recipients are saved when the field loses the focus. */
+let mailTo: string | null = null;
+IN.mailto = v => { mailTo = v; };
+A.mailto = () => {
+  if (mailTo == null || !can('mgr.manage')) return false;
+  const to = [...new Set(mailTo.split(/[,;\s]+/).filter(Boolean))], bad = to.find(x => !EMAIL.test(x));
+  if (bad) { toast(`${bad} is not a valid email`); return; }
+  const m = mailRules();
+  mailTo = null; CFG.mail = { ...m, to, summary: m.summary && to.length > 0 }; toast('Daily emails saved');
+};
 IN.cfg = (v, k) => {
   if (!can('mgr.manage')) return; CFG[k] = Math.max(0, Number(v) || 0); };
 A.cfgset = v => { const [k, val] = v.split('|'); CFG[k] = val === 'true' ? true : val === 'false' ? false : val; toast('Rule saved. The next allocation uses it'); };

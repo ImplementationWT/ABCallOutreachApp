@@ -5,8 +5,9 @@ import { currentUserDoc, forbidden, unauthorized } from '@/lib/auth/session';
 import { isLockedRep, type Perm } from '@/lib/auth/roles';
 import { scopeFor } from '@/lib/db/scope';
 import { readSnapshot } from '@/lib/db/server-state';
+import { seedAudiences } from '@/lib/db/audiences-seed';
 import { ensureOutcomes } from '@/lib/db/outcomes';
-import { COLLECTIONS, type CollectionName, type Doc, type Snapshot } from '@/lib/domain';
+import { COLLECTIONS, audienceError, profileError, type AudienceDoc, type RulesDoc, type CollectionName, type Doc, type Snapshot } from '@/lib/domain';
 
 /* GET /api/state: the collections that build the app's state (lib/state/persist.ts). A rep gets only
  * their own data (lib/db/scope.ts).
@@ -21,6 +22,7 @@ export async function GET() {
     if (!user) return unauthorized();
     const db = await getDb();
     if (await ensureOutcomes(db)) console.log('outcomes: catalog seeded');
+    if (await seedAudiences(db)) console.log('audiences: the four zones seeded');
     return Response.json(scopeFor(await readSnapshot(db), user) satisfies Snapshot);
   } catch (e) {
     console.error('GET /api/state failed', e);
@@ -30,19 +32,30 @@ export async function GET() {
 
 type Change = { upsert?: Doc[]; delete?: (string | number)[] };
 /** Collections only some roles may write (the rest change with the reps' daily work). */
-const WRITE_PERM: Partial<Record<CollectionName, Perm>> = { campaigns: 'mgr.manage', rules: 'mgr.manage' };
+const WRITE_PERM: Partial<Record<CollectionName, Perm>> = { campaigns: 'mgr.manage', rules: 'mgr.manage', audiences: 'mgr.manage' };
 /** Written only by the server: call results and the lists (/api/work, /api/allocate, with their
  * property locks), the outcome catalog (/api/outcomes) and the reps (Users, lib/db/reps.ts). The
  * browser never writes reservations. */
 const SERVER_ONLY: CollectionName[] = ['call_log', 'outcomes', 'reservations', 'reps'];
 const MAX_DOCS = 2000;
 
-/** A contact's hand-off to sales (`handoff`) is written only by the server (lib/db/handoff.ts): a
- * contact sent from the browser keeps the state the database has, even if the browser's copy is older. */
-async function keepHandoff(db: Awaited<ReturnType<typeof getDb>>, docs: Doc[]) {
+/** Fields written only by the server: a contact's hand-off to sales (lib/db/handoff.ts) and what was
+ * found in monday (lib/db/monday.ts). A document sent from the browser keeps what the database has,
+ * even if the browser's copy is older. */
+const SERVER_FIELDS: Partial<Record<CollectionName, string[]>> = { contacts: ['handoff', 'mnd'], properties: ['mnd'] };
+async function keepServerFields(db: Awaited<ReturnType<typeof getDb>>, name: CollectionName, docs: Doc[]) {
+  const fields = SERVER_FIELDS[name];
+  if (!fields) return;
   const ids = docs.filter(d => d && d._id != null).map(d => d._id);
-  const cur = new Map((await db.collection<Doc>('contacts').find({ _id: { $in: ids } }, { projection: { handoff: 1 } }).toArray()).map(d => [String(d._id), d.handoff]));
-  for (const d of docs) { if (!d) continue; const h = cur.get(String(d._id)); if (h) d.handoff = h; else delete d.handoff; }
+  const cur = new Map((await db.collection<Doc>(name).find({ _id: { $in: ids } }, { projection: Object.fromEntries(fields.map(f => [f, 1])) }).toArray()).map(d => [String(d._id), d]));
+  for (const d of docs) if (d) for (const f of fields) { const v = cur.get(String(d._id))?.[f]; if (v != null) d[f] = v; else delete d[f]; }
+}
+/** What the forms check too: an audience with a complete filter, and an active rep profile that adds
+ * up to 100%. Returns the first problem, or null. */
+function invalid(changes: Partial<Record<CollectionName, Change>>): string | null {
+  for (const a of (changes.audiences?.upsert ?? []) as unknown as AudienceDoc[]) { const e = audienceError(a); if (e) return e; }
+  for (const r of (changes.rules?.upsert ?? []) as unknown as RulesDoc[]) for (const p of Object.values(r.reps ?? {})) { const e = p.on ? profileError(p) : null; if (e) return e; }
+  return null;
 }
 
 export async function POST(req: Request) {
@@ -59,12 +72,14 @@ export async function POST(req: Request) {
   if (names.some(n => WRITE_PERM[n as CollectionName] && !user.perms.includes(WRITE_PERM[n as CollectionName]!))) return forbidden();
   const total = names.reduce((a, n) => a + (changes[n as CollectionName]!.upsert?.length || 0) + (changes[n as CollectionName]!.delete?.length || 0), 0);
   if (total > MAX_DOCS) return Response.json({ error: 'Too many changes' }, { status: 413 });
+  const wrong = invalid(changes);
+  if (wrong) return Response.json({ error: wrong }, { status: 400 });
   try {
     const db = await getDb();
     const result: Record<string, { upserted: number; deleted: number }> = {};
     for (const n of names as CollectionName[]) {
       const ch = changes[n]!;
-      if (n === 'contacts' && ch.upsert?.length) await keepHandoff(db, ch.upsert);
+      if (ch.upsert?.length) await keepServerFields(db, n, ch.upsert);
       const ops: AnyBulkWriteOperation<Doc>[] = [
         ...(ch.upsert || []).filter(d => d && d._id != null).map(d => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } })),
         ...(ch.delete || []).map(id => ({ deleteOne: { filter: { _id: id } } })),

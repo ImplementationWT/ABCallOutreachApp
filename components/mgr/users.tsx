@@ -10,8 +10,8 @@ import { loadState } from '@/lib/state/persist';
 import { toast } from '@/lib/state/store';
 import { Icon, PageHeader, Pill, paged } from '@/components/ui';
 
-type User = { _id: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; active: boolean; mustChange: boolean; locked: boolean; createdAt: string; lastLoginAt: string | null };
-type Form = { id?: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; active: boolean };
+type User = { _id: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; email?: string | null; active: boolean; mustChange: boolean; locked: boolean; createdAt: string; lastLoginAt: string | null };
+type Form = { id?: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; email: string; active: boolean };
 const ROLE_TONE: Record<Role, string> = { admin: 'ink', manager: 'blue', rep: 'green', viewer: '' };
 const personName = (p: string | null) => p ? nameOf(p) : 'Nobody';
 
@@ -40,7 +40,7 @@ export function UsersPage() {
 
   return <>
     <PageHeader t="Users" sub="Who can sign in, with which role and permissions. A temporary password is shown only once; the person sets their own at the next sign-in."
-      acts={<button className="btn pri" onClick={() => setForm({ username: '', name: '', role: 'rep', perms: [...ROLES.rep.perms], person: null, active: true })}><Icon n="plus" s={15} />New user</button>} />
+      acts={<button className="btn pri" onClick={() => setForm({ username: '', name: '', role: 'rep', perms: [...ROLES.rep.perms], person: null, email: '', active: true })}><Icon n="plus" s={15} />New user</button>} />
     {error ? <div className="note text-r500 mb-[12px]">{error}</div> : null}
     {!users ? <div className="empty">Loading users…</div> :
       <table className="ptbl">
@@ -53,7 +53,7 @@ export function UsersPage() {
           <td>{status(u)}</td>
           <td className="sm muted">{u.lastLoginAt ? fmtDT(isoT(new Date(u.lastLoginAt))) : 'Never'}</td>
           <td className="text-right whitespace-nowrap">
-            <button className="btn sec sm" onClick={() => setForm({ id: u._id, username: u.username, name: u.name, role: u.role, perms: u.perms, person: u.person, active: u.active })}><Icon n="edit" s={14} />Edit</button>{' '}
+            <button className="btn sec sm" onClick={() => setForm({ id: u._id, username: u.username, name: u.name, role: u.role, perms: u.perms, person: u.person, email: u.email ?? '', active: u.active })}><Icon n="edit" s={14} />Edit</button>{' '}
             {u._id !== me?.id ? <button className="btn sec sm" onClick={() => reset(u)}><Icon n="key" s={14} />Reset password</button> : null}
           </td>
         </tr>)}</tbody>
@@ -89,8 +89,8 @@ function UserModal({ form: f0, onClose, onSaved }: { form: Form; onClose: () => 
   const save = async () => {
     setBusy(true); setError('');
     try {
-      if (edit) { await api(`/api/users/${f.id}`, 'PATCH', { name: f.name, role: f.role, perms: f.perms, person: f.person, active: f.active }); toast(`${f.name} saved`); onSaved(null, f.username); }
-      else { const d = await api('/api/users', 'POST', { username: f.username, name: f.name, role: f.role, perms: f.perms, person: f.person }); onSaved(d.password, d.user.username); }
+      if (edit) { await api(`/api/users/${f.id}`, 'PATCH', { name: f.name, role: f.role, perms: f.perms, person: f.person, email: f.email, active: f.active }); toast(`${f.name} saved`); onSaved(null, f.username); }
+      else { const d = await api('/api/users', 'POST', { username: f.username, name: f.name, role: f.role, perms: f.perms, person: f.person, email: f.email }); onSaved(d.password, d.user.username); }
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return <div className="scrim" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="modal wide" role="dialog" aria-label={edit ? 'Edit user' : 'New user'}>
@@ -105,6 +105,8 @@ function UserModal({ form: f0, onClose, onSaved }: { form: Form; onClose: () => 
       {isSalesRep(f) ? <>
         <label className="lbl">Call list</label>
         <p className="sm muted m-0" data-rep-auto>A sales rep gets their own call list automatically: they join every active campaign and receive contacts from the pool from the next allocation.</p>
+        <label className="lbl" htmlFor="u-email">Email for the daily call list</label>
+        <input className="fld" id="u-email" type="email" value={f.email} onChange={e => set({ email: e.target.value })} placeholder="name@company.com" />
       </> : <>
         <label className="lbl">Shown as</label>
         {/* Not a sales rep: optionally the person the data shows for them (the manager); reps are linked automatically */}

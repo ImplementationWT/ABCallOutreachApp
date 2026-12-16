@@ -6,6 +6,7 @@
  * only the documents whose content changed (lib/state/persist.ts).
  * Pure: no driver, no DOM.
  */
+import { AUDIENCES, defaultAudiences, setAudiences, type Audience } from './audiences';
 import { CAMPS, resetCampaigns, type Campaign } from './campaigns';
 import { OUT, OUTK, setOutcomes, type OutcomeDoc } from './catalogs';
 import { C, CALLS, CTS, LEADS, PROPS, SEQ, SLOT_KEYS, SYNC, resetData, type Call, type Contact, type Lead, type Phone, type PhoneSt, type Property, type SlotState, type SyncEntry } from './data';
@@ -17,7 +18,7 @@ import { CFG, resetRules, type Config } from './rules';
 
 export const COLLECTIONS = [
   'properties', 'contacts', 'phone_numbers', 'campaigns', 'reservations', 'workdays', 'call_log',
-  'hand_offs', 'reps', 'rules', 'daily_metrics', 'sync_log', 'app_meta', 'outcomes',
+  'hand_offs', 'reps', 'rules', 'daily_metrics', 'sync_log', 'app_meta', 'outcomes', 'audiences',
 ] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 export type Doc = { _id: string | number; [k: string]: unknown };
@@ -30,8 +31,9 @@ export type ContactDoc = Omit<Contact, 'k' | 'phones' | 'res' | 'base'> & { _id:
 const SLOT0: SlotState = { out: null, lastAt: null, nextAt: null, att: 0, rep: null, stop: null, note: '', fuAt: null, react: null };
 export type PhoneDoc = { _id: string; ct: string; idx: number; n: string; st: PhoneSt };
 export type CampaignDoc = Omit<Campaign, 'k'> & { _id: string; pos: number };
+export type AudienceDoc = Omit<Audience, 'k'> & { _id: string; pos: number };
 /** One contact reserved for one rep on one day (the rep's list, in order, and whether it was documented). */
-export type ReservationDoc = { _id: string; ct: string; rep: RepKey; date: string; order: number; done: number | null };
+export type ReservationDoc = { _id: string; ct: string; rep: RepKey; date: string; order: number; done: number | null; aud?: string };
 /** A rep's workday: status, start and end, and the batches received. */
 export type WorkdayDoc = { _id: string; rep: RepKey; date: string; st: DayState['st']; startedAt: string | null; endedAt: string | null; batches: DayState['batches'] };
 export type CallDoc = Omit<Call, 'id'> & { _id: number };
@@ -50,7 +52,7 @@ export function toDocs(): Snapshot {
   const workdays: WorkdayDoc[] = [];
   for (const r of Object.keys(DAY) as RepKey[]) {
     const d = DAY[r];
-    d.list.forEach((ct, order) => reservations.push({ _id: `${TODAY}:${ct}`, ct, rep: r, date: TODAY, order, done: d.done[ct] ?? null }));
+    d.list.forEach((ct, order) => reservations.push({ _id: `${TODAY}:${ct}`, ct, rep: r, date: TODAY, order, done: d.done[ct] ?? null, aud: C(ct)?.res?.aud }));
     workdays.push({ _id: `${TODAY}:${r}`, rep: r, date: TODAY, st: d.st, startedAt: d.startedAt ?? null, endedAt: d.endedAt ?? null, batches: d.batches });
   }
   const metrics: MetricDoc[] = [];
@@ -79,6 +81,7 @@ export function toDocs(): Snapshot {
     sync_log: SYNC.map((s, i) => ({ _id: SYNC.length - 1 - i, ...s })),
     app_meta: [{ _id: 'state', seq: { ...SEQ } }],
     outcomes: OUTK.map((k, pos) => ({ _id: k, ...OUT[k], pos })),
+    audiences: AUDIENCES.map(({ k, ...a }, pos) => ({ _id: k, ...a, pos })),
   } as unknown as Snapshot);
 }
 
@@ -100,6 +103,9 @@ export function fromDocs(s: Snapshot) {
     // One slot per other property of the same owner: same person (and the same phones array), own state
     for (const pk of c.props || []) if (pk !== c.prop) CTS.push({ ...c, ...SLOT0, ...d.pst?.[pk], k: `${d._id}@${pk}`, prop: pk, base: d._id, res: null });
   }
+  // A database from before the audiences: the four zones
+  const auds = ((s.audiences ?? []) as AudienceDoc[]).slice().sort((a, b) => a.pos - b.pos);
+  setAudiences(auds.length ? auds.map(d => ({ k: d._id, ...strip(d, 'pos') } as Audience)) : defaultAudiences());
   CAMPS.length = 0;
   // A campaign without a status is a daily campaign from before permanent campaigns: ended (history)
   for (const d of (s.campaigns as CampaignDoc[]).slice().sort((a, b) => a.pos - b.pos)) CAMPS.push({ k: d._id, ...strip(d, 'pos'), status: d.status ?? 'ended' } as Campaign);
@@ -121,7 +127,7 @@ export function fromDocs(s: Snapshot) {
     d.list.push(r.ct);
     if (r.done != null) d.done[r.ct] = r.done;
     const c = C(r.ct);
-    if (c) c.res = { rep: r.rep, date: r.date };
+    if (c) c.res = { rep: r.rep, date: r.date, ...(r.aud ? { aud: r.aud } : {}) };
   }
   const meta = (s.app_meta as MetaDoc[]).find(m => m._id === 'state');
   if (meta) Object.assign(SEQ, meta.seq);

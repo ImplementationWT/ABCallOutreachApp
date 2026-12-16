@@ -25,6 +25,7 @@ export const SCHEMAS: Record<CollectionName, Schema> = {
     started: enumOf(['Yes', 'No']), lot: numN, prior: numN, built: numN, since: numN, src: str, inPipe: strN, lead: strN,
     owner: strN, sourceId: num, city: str, state: str, zip: str, outreachStatus: str, propType: str, purchaseDate: { bsonType: ['string', 'null'], pattern: date.pattern },
     purchaseType: strN, purchaseAmount: numN, mortgageAmount: numN, cashBuyer: bool, possibleDup: bool,
+    mnd: strN, // found in monday, written only by the server (lib/db/monday.ts)
   }),
   // One document per person. `props`: every property they own (`prop`, the first, holds the top-level
   // outreach state; `pst` holds the state of the others, by property). ownerKey: owner name and mailing
@@ -37,20 +38,23 @@ export const SCHEMAS: Record<CollectionName, Schema> = {
     mailAddr: strN, mailCity: strN, mailState: strN, mailZip: strN,
     // Hand-off to sales by property (lib/domain/handoff.ts), written only by the server
     handoff: { bsonType: 'object' },
+    mnd: strN, // found in monday, also server only (lib/db/monday.ts)
   }),
   phone_numbers: obj(['ct', 'idx', 'n', 'st'], { _id: str, ct: str, idx: num, n: str, st: enumOf(['untested', 'ok', 'bad']) }),
   // Permanent campaigns: active until paused or ended. `date` only on the daily campaigns from before
   // (history). status is not required, so a campaign written by an older version is still accepted.
-  campaigns: obj(['auds', 'reps', 'goal', 'pos'], { _id: str, n: str, status: enumOf(['active', 'paused', 'ended']), date, created: date, since: { bsonType: ['string', 'null'], pattern: date.pattern }, auds: { bsonType: 'array', items: enumOf(AUDK) }, reps: { bsonType: 'array', items: str }, goal: num, past: bool, pos: num }),
-  reservations: obj(['ct', 'rep', 'date', 'order'], { _id: str, ct: str, rep: str, date, order: num, done: numN }),
+  campaigns: obj(['auds', 'reps', 'goal', 'pos'], { _id: str, n: str, status: enumOf(['active', 'paused', 'ended']), date, created: date, since: { bsonType: ['string', 'null'], pattern: date.pattern }, auds: { bsonType: 'array', items: str }, reps: { bsonType: 'array', items: str }, goal: num, past: bool, pos: num }),
+  reservations: obj(['ct', 'rep', 'date', 'order'], { _id: str, ct: str, rep: str, date, order: num, done: numN, aud: str }),
   workdays: obj(['rep', 'date', 'st', 'batches'], { _id: str, rep: str, date, st: enumOf(['reserved', 'started', 'ended', 'off']), startedAt: strN, endedAt: strN, batches: { bsonType: 'array' } }),
-  call_log: obj(['ct', 'rep', 'at', 'out', 'ph'], { _id: num, ct: str, rep: str, at: dateTime, out: str, note: str, ph: str, live: bool, fx: { bsonType: 'array', items: str }, key: str }),
+  call_log: obj(['ct', 'rep', 'at', 'out', 'ph'], { _id: num, ct: str, rep: str, at: dateTime, out: str, note: str, ph: str, live: bool, fx: { bsonType: 'array', items: str }, key: str, aud: str }),
   hand_offs: obj(['prop', 'ct', 'rep', 'at', 'out', 'src', 'pos'], { _id: str, prop: str, ct: str, rep: str, at: dateTime, out: str, note: str, src: enumOf(['Outbound', 'Inbound']), fresh: bool, pos: num }),
   reps: obj(['n', 'i', 'r'], { _id: str, n: str, i: str, c: str, r: str, rep: bool, active: bool }),
-  rules: obj(['first', 'more', 'scale', 'maxAtt', 'refresh', 'endDay', 'hours'], { _id: enumOf(['default']), first: num, more: num, scale: num, maxAtt: num, refresh: enumOf(['daily', 'weekly']), endDay: enumOf(['pool', 'keep']), rc: { bsonType: 'object' }, reactivateReset: bool, hours: str }),
+  rules: obj(['first', 'more', 'scale', 'maxAtt', 'refresh', 'endDay', 'hours'], { _id: enumOf(['default']), first: num, more: num, scale: num, maxAtt: num, refresh: enumOf(['daily', 'weekly']), endDay: enumOf(['pool', 'keep']), rc: { bsonType: 'object' }, reactivateReset: bool, hours: str, reps: { bsonType: 'object' }, inis: { bsonType: 'array', items: str }, mail: { bsonType: 'object' } }),
   daily_metrics: obj(['day', 'rep', 'calls', 'con', 'conv', 'leads'], { _id: str, day: date, rep: str, calls: num, con: num, conv: num, leads: num }),
   sync_log: obj(['at', 'board', 'item', 'what'], { _id: num, at: dateTime, board: str, item: str, what: str }),
   app_meta: obj(['seq'], { _id: enumOf(['state']), seq: { bsonType: 'object' } }),
+  // Audiences: filters over properties and contacts (lib/domain/audiences.ts), edited in Campaign Management
+  audiences: obj(['n', 'ini', 'any', 'order', 'active', 'pos'], { _id: str, n: { bsonType: 'string', minLength: 1 }, ini: str, any: { bsonType: 'array', minItems: 1, items: { bsonType: 'array', minItems: 1 } }, order: { bsonType: 'array', items: str }, script: str, offer: str, active: bool, pos: num }),
   // The call outcome catalog (lib/domain/outcomes.ts): edited by an administrator, never hardcoded.
   outcomes: obj(['active', 'countsAsAttempt', 'recallDays', 'calendarDays', 'propagates', 'needsFollowUp', 'lead', 'final', 'sameRep', 'group', 'status', 'phone', 'pos'], {
     _id: { bsonType: 'string', minLength: 1, maxLength: 60 }, active: bool, countsAsAttempt: bool, recallDays: { bsonType: 'number', minimum: 1 }, calendarDays: bool,
@@ -78,9 +82,9 @@ export const INDEXES: Partial<Record<CollectionName, IndexDescription[]>> = {
   sync_log: [{ key: { at: -1 } }],
 };
 
-/** Server-only collections (not part of the app's state): the property locks of each day
- * (lib/db/server-state.ts; _id "date:property" is unique, so a property has one rep a day) and the
- * one-time migrations already run. */
+/** Server-only collections (not part of the app's state): the property and phone locks of each day
+ * (lib/db/server-state.ts; _id "date:property" or "date:tel:number" is unique, so each has one rep a
+ * day) and the one-time migrations already run. */
 const SERVER_SCHEMAS: Record<string, Schema> = {
   property_locks: obj(['date', 'prop', 'rep'], { _id: str, date, prop: str, rep: str }),
   // One-time data changes already applied (lib/db/migrations.ts)

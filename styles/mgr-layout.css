@@ -28,3 +28,6 @@
 .selw select:focus-visible{box-shadow:0 0 0 3px var(--g50)}
 .selw svg{position:absolute; right:12px; color:var(--muted); pointer-events:none}
 }
+/* The filter of an audience: menus and values as wide as they need */
+.audsel select{min-width:150px}
+.fld.audin{width:170px}
