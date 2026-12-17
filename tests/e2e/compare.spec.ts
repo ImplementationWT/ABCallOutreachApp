@@ -49,6 +49,8 @@ for (const { name: theme, theme: colorScheme, viewport, cases } of RUNS) {
     for (const c of cases) {
       test(c.n, async ({ page }) => {
         await openArtifact(page, c.art);
+        // The app keeps the place of the scroll bar, so a filter does not change the width of the page
+        await page.addStyleTag({ content: '.main{scrollbar-gutter:stable}' });
         if (c.artClick) { await page.locator('.row', { hasText: c.artClick }).first().click(); await settle(page); }
         const a = PNG.sync.read(await page.locator('.op').first().screenshot({ animations: 'disabled' }));
         if (viewport.width > 900) await page.setViewportSize({ width: viewport.width + 20, height: viewport.height });

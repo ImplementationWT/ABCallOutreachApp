@@ -1,5 +1,7 @@
 /* Roles and permissions (shared by the server and the browser). A user has a role, which presets
  * the permissions, and the permissions themselves can be adjusted one by one. */
+import { PATHS } from '@/lib/state/pages';
+
 export const PERMS = [
   ['rep.workspace', 'Rep Workspace', 'Their own call list (or any rep’s, with Outreach Manager)'],
   ['mgr.view', 'Outreach Manager: see', 'Reports, hand-offs to sales and their sends to monday, campaigns and rules; open a rep’s view'],
@@ -51,9 +53,9 @@ export const mayActFor = (me: Pick<Me, 'perms' | 'person'>, rep: string, reps: r
   reps.includes(rep) && (me.person === rep || (!isLockedRep(me) && me.perms.includes('mgr.view')));
 /** Where a user lands after signing in. */
 export function homeOf(me: Pick<Me, 'perms' | 'person'>) {
-  if (isLockedRep(me)) return '/rep/today';
-  if (me.perms.includes('mgr.view')) return '/mgr/reports';
-  if (me.perms.includes('rep.workspace')) return '/rep/today';
-  if (me.perms.includes('prp.view')) return '/prp/props';
+  if (isLockedRep(me)) return PATHS.rep.today;
+  if (me.perms.includes('mgr.view')) return PATHS.mgr.reports;
+  if (me.perms.includes('rep.workspace')) return PATHS.rep.today;
+  if (me.perms.includes('prp.view')) return PATHS.prp.props;
   return '/login';
 }

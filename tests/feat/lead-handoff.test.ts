@@ -34,7 +34,7 @@ describe('what the app sends', () => {
       contact_id: 'C-1', property_id: 'P-1', property_name: '1234 Linda Vista Ave', address: '1234 Linda Vista Ave, Altadena, CA 91001',
       contact_name: 'Linda Navarro', first_name: 'Linda', last_name: 'Navarro', email: 'linda@example.com',
       rep: 'Maya Torres', outcome: 'Interested', at: '2026-11-02T10:05', at_pt: 'Nov 2, 2026, 10:05 AM PT',
-      contact_url: 'https://outreach.example/prp/props/P-1#ct=C-1', dry_run: false,
+      contact_url: 'https://outreach.example/properties/P-1#ct=C-1', dry_run: false,
     });
     expect(p.lead_id).toMatch(/^L-/);
     expect(p.phones).toEqual(['+13105551000', '+16265550100']);
@@ -44,7 +44,7 @@ describe('what the app sends', () => {
   });
   it('the second property of an owner: its own property and link, the same person', () => {
     const p = leadPayload(C('C-1@P-2'), { rep: 'may', outcome: 'Interested', at: '2026-11-02T10:05', lead: null, appUrl: 'https://x' });
-    expect(p).toMatchObject({ contact_id: 'C-1', property_id: 'P-2', property_name: '55 Mariposa St', contact_url: 'https://x/prp/props/P-2#ct=C-1%40P-2' });
+    expect(p).toMatchObject({ contact_id: 'C-1', property_id: 'P-2', property_name: '55 Mariposa St', contact_url: 'https://x/properties/P-2#ct=C-1%40P-2' });
     expect(fullAddress(P('P-2'))).toBe('55 Mariposa St');
   });
   it('fmtPT', () => {

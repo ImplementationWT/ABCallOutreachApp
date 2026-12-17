@@ -1,9 +1,8 @@
 /* ===== AUDIENCES ===== (collection `audiences`; Andrew's assignment engine brief)
  * An audience is a name, the initiative it belongs to and a filter over the fields of the property and
  * the contact. The filter is evaluated on the data of the moment, so new records enter (or leave) an
- * audience by themselves. It also has the script and offer the rep sees. The order its contacts are
- * called in is the same for all (engine.ts). Everything is edited in Campaign Management; nothing here names one, except the
- * seed: the four fire zones the app always had, with the same keys, so the campaigns keep working. */
+ * audience by themselves. The order its contacts are called in is the same for all (engine.ts).
+ * Everything is edited in Campaign Management; nothing here names one, except the seed: the four fire zones the app always had, with the same keys, so the campaigns keep working. */
 import { AUDK, AUDS, OUTK } from './catalogs';
 import { P, type Contact, type Property } from './data';
 import { D, TODAY, addDays, iso } from './dates';
@@ -55,8 +54,6 @@ export type Audience = {
   ini: string;
   /** Groups of conditions: a contact is in when ANY group has ALL its conditions true. */
   any: Cond[][];
-  /** Shown to the rep. The script can use {first_name}, {rep}, {address} and {area}. */
-  script?: string; offer?: string;
   /** false: kept for the history; it assigns nobody. */
   active: boolean;
 };
@@ -103,7 +100,7 @@ export function audienceSplit(c: Contact): { main: Audience | null; others: Audi
 /** What is missing in an audience before it can be saved, or null. */
 export function audienceError(a: Pick<Audience, 'n' | 'ini' | 'any'>): string | null {
   if (!a.n?.trim()) return 'The audience needs a name';
-  if (!a.ini?.trim()) return 'Pick an initiative';
+  if (!a.ini?.trim()) return 'The audience needs an initiative';
   if (!Array.isArray(a.any) || !a.any.length || a.any.some(g => !Array.isArray(g) || !g.length)) return 'Add at least one condition to every group';
   for (const x of a.any.flat()) {
     const f = FIELDS[x.f];

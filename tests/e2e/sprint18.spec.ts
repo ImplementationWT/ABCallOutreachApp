@@ -20,13 +20,13 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await resetUsers(); await reseed(); });
 
-async function page(browser: Browser, user: string, path = '/rep/today', width = 1440): Promise<Page> {
+async function page(browser: Browser, user: string, path = '/today', width = 1440): Promise<Page> {
   const p = await browser.newPage({ storageState: cookie(await token(user)), viewport: { width, height: 900 } });
   await fixClock(p);
   await p.goto(path);
   await p.waitForLoadState('networkidle');
   const start = p.locator('[data-act=startday]');
-  if (path === '/rep/today' && await start.count()) { await start.click(); await expect(p.locator('#toast')).toContainText('Workday started'); await p.waitForLoadState('networkidle'); }
+  if (path === '/today' && await start.count()) { await start.click(); await expect(p.locator('#toast')).toContainText('Workday started'); await p.waitForLoadState('networkidle'); }
   return p;
 }
 async function api(pw: { request: { newContext: (o: object) => Promise<APIRequestContext> } }, user: string) {
@@ -139,7 +139,7 @@ test.describe('C4. On hold and reactivation', () => {
     });
     const now = `${DAY}T09:00`;
     expect((await (await api(playwright, 'daniel')).post('/api/work', { data: { action: 'reactivate', ct: a._id, now } })).status()).toBe(403); // another rep
-    const p = await page(browser, 'maya', '/rep/fu');
+    const p = await page(browser, 'maya', '/follow-ups');
     const held = p.locator('[data-hold]');
     await expect(held).toContainText(String(a.n));
     await held.locator('.row', { hasText: String(a.n) }).locator('[data-act=reactivate]').click();
@@ -164,8 +164,7 @@ test.describe('A. Rep Workspace', () => {
   test('A1 if a rep has no list, the start screen says why (no active campaigns), not a normal empty list', async ({ browser }) => {
     await withDb(async db => { await db.collection('reservations').deleteMany({ date: DAY, rep: 'pri' }); await db.collection('workdays').updateOne({ _id: `${DAY}:pri` as never }, { $set: { st: 'reserved', startedAt: null } }); });
     await withDb(db => db.collection('campaigns').updateMany({ status: 'active' }, { $pull: { reps: 'pri' } as never }));
-    const p = await page(browser, 'admin', '/mgr/live');
-    await p.click('[data-act=viewas][data-v=pri]');
+    const p = await page(browser, 'priya', '/today?no-start');
     await expect(p.locator('.startw [data-empty=nocamp]').first()).toContainText('No active campaigns');
     await expect(p.locator('#main')).not.toContainText('7:00 AM');
   });
@@ -190,7 +189,7 @@ test.describe('A. Rep Workspace', () => {
   test('A4 validations: result required, follow-up date and time only when the outcome needs it, nothing in the past; notes saved whole', async ({ browser }) => {
     const p = await page(browser, 'maya');
     const ck = (await p.locator('[data-act=saveout]').first().getAttribute('data-v'))!;
-    const save = p.locator(`[data-act=saveout][data-v="${ck}"]`);
+    const save = p.locator(`.savebar [data-act=saveout][data-v="${ck}"]`); // the same button is also at the top of the card
     await expect(save).toBeDisabled();
     await p.click(`[data-act=setout][data-v="${ck}|Follow Up"]`);
     await expect(save).toBeDisabled(); // needs the date and the time
@@ -215,7 +214,7 @@ test.describe('A. Rep Workspace', () => {
     const c = await withDb(db => db.collection('contacts').findOne({ _id: ck as never }));
     expect(c).toMatchObject({ out: 'Follow Up', nextAt: '2026-11-03', fuAt: '2026-11-03T10:30', rep: expect.any(String) });
     // A3: it is in My follow-ups, on that date and time (no time zone shift)
-    await p.goto('/rep/fu'); await p.waitForLoadState('networkidle');
+    await p.goto('/follow-ups'); await p.waitForLoadState('networkidle');
     await expect(p.locator('.grp', { hasText: 'Tue, Nov 3' })).toContainText('10:30 AM');
   });
   test('A4 the server checks every save: result, follow-up date and time, nothing in the past, same save once', async ({ playwright }) => {
@@ -248,7 +247,7 @@ test.describe('A. Rep Workspace', () => {
       await set(3, { rep: 'dan', nextAt: DAY });
       return cs.map(c => String(c.n));
     });
-    const p = await page(browser, 'maya', '/rep/fu');
+    const p = await page(browser, 'maya', '/follow-ups');
     await expect(p.locator('.grp', { hasText: 'Overdue' })).toContainText(ids[0]);
     await expect(p.locator('.grp', { hasText: 'Today' }).first()).toContainText(ids[1]);
     await expect(p.locator('.grp', { hasText: 'Today' }).first()).toContainText('4:00 PM');
@@ -260,7 +259,7 @@ test.describe('A. Rep Workspace', () => {
     const ck = (await p.locator('[data-act=saveout]').first().getAttribute('data-v'))!;
     const n0 = await withDb(db => db.collection('call_log').countDocuments({ ct: ck }));
     await p.click(`[data-act=setout][data-v="${ck}|Not Contacted"]`);
-    await p.locator(`[data-act=saveout][data-v="${ck}"]`).dblclick();
+    await p.locator(`.savebar [data-act=saveout][data-v="${ck}"]`).dblclick();
     await p.waitForLoadState('networkidle'); await p.waitForTimeout(800);
     expect(await withDb(db => db.collection('call_log').countDocuments({ ct: ck }))).toBe(n0 + 1);
   });
@@ -307,11 +306,11 @@ test.describe('A. Rep Workspace', () => {
   });
   for (const w of [375, 768, 1440]) {
     test(`A6 rep views at ${w}px: no horizontal scroll, Save reachable`, async ({ browser }) => {
-      for (const path of ['/rep/today', '/rep/fu', '/rep/calls']) {
+      for (const path of ['/today', '/follow-ups', '/calls']) {
         const p = await page(browser, 'maya', path, w);
         const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(over, path).toBeLessThanOrEqual(0);
-        if (path === '/rep/today') {
+        if (path === '/today') {
           const b = await p.locator('[data-act=saveout]').first().boundingBox();
           expect(b && b.x >= 0 && b.x + b.width <= w).toBe(true);
         }

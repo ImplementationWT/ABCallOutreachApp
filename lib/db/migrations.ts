@@ -4,6 +4,7 @@
  * afterwards is never overwritten. No driver import beyond the types, so tests can call it. */
 import type { Db } from 'mongodb';
 import { isSalesRep } from '../auth/roles';
+import { DEFAULT_OUTCOMES } from '../domain/outcomes';
 import { SALES_REP } from '../domain/people';
 import { fromPct } from '../domain/profiles';
 import { syncRep, type RepUser } from './reps';
@@ -72,6 +73,18 @@ export const STEPS: Step[] = [
         lines.push(`${rep}: ${profile.priorities.map((x, i) => `P${i + 1} ${x.aud ? `${x.aud} ${x.pct}%` : 'unassigned'}`).join(', ')}, ${profile.on ? 'active' : 'not active'}${note ? ` (${note})` : ''}`);
       }
       return lines.length ? lines.join(' | ') : 'no rep profile to convert';
+    },
+  },
+  {
+    name: '2026-12-text-sent',
+    what: 'New call result "Text Sent", after Left VM: a text message, not a call or an attempt',
+    run: async db => {
+      const col = db.collection<{ _id: string; pos: number }>('outcomes'), k = 'Text Sent';
+      if (await col.findOne({ _id: k })) return 'Text Sent is already in the catalog';
+      const pos = ((await col.findOne({ _id: 'Left VM' }))?.pos ?? -1) + 1;
+      await col.updateMany({ pos: { $gte: pos } }, { $inc: { pos: 1 } });
+      await col.insertOne({ _id: k, ...Object.fromEntries(DEFAULT_OUTCOMES)[k], pos });
+      return `Text Sent added at position ${pos}`;
     },
   },
 ];

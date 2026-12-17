@@ -15,7 +15,7 @@ export async function ensureOutcomes(db: Db) {
   return true;
 }
 
-const BOOLS = ['active', 'countsAsAttempt', 'calendarDays', 'needsFollowUp', 'lead', 'connect', 'final', 'sameRep', 'started', 'proposed'] as const;
+const BOOLS = ['active', 'countsAsAttempt', 'calendarDays', 'needsFollowUp', 'lead', 'connect', 'final', 'sameRep', 'started', 'proposed', 'text'] as const;
 const ENUMS = { propagates: ['none', 'property', 'person'], group: ['none', 'con', 'conv'], status: ['Not Contacted', 'Contacted', 'Not Interested', 'Potential Lead'], phone: ['bad', 'ok', 'keep'], tone: ['n', 'b', 'a', 'g', 'r'] } as const;
 
 /** Checks and normalizes the editable fields. `partial`: only the fields given (edit). */

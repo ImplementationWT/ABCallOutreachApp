@@ -32,6 +32,8 @@ export const activeOutcomes = () => OUTK.filter(k => OUT[k].active);
 export const isLeadOut = (o?: string | null) => !!o && !!OUT[o]?.lead;
 /** A person answered (metrics: Connects). */
 export const isConnectOut = (o?: string | null) => !!o && !!OUT[o]?.connect;
+/** A text message, not a call (metrics: not in Calls Made). */
+export const isTextOut = (o?: string | null) => !!o && !!OUT[o]?.text;
 /** A "no": the rest of the property (or every property of the person) leaves the lists. */
 export const isNoOut = (o?: string | null) => !!o && !!OUT[o] && !OUT[o].lead && OUT[o].propagates !== 'none';
 export const ST_RANK: Record<Status, number> = { 'Not Contacted': 0, 'Contacted': 1, 'Not Interested': 2, 'Potential Lead': 3 };

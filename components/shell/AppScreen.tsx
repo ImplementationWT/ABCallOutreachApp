@@ -3,13 +3,12 @@
  * Each route renders <AppScreen> with its params; the content itself comes from S, the same as in
  * the artifact, so an action that navigates shows its result before the URL push lands. */
 import type React from 'react';
-import { useId, useLayoutEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { applyRoute, routeOf, type Route } from '@/lib/state/navigation';
 import { loadState, useData } from '@/lib/state/persist';
 import { getMe, useMe } from '@/lib/state/auth';
 import { canOpen, homeOf } from '@/lib/auth/roles';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
 import { APP_FASE, S, bump, useApp, type AppKey } from '@/lib/state/store';
 import { Icon, PhaseBanner } from '@/components/ui';
 import { DAY, REPS, nameOf } from '@/lib/domain';
@@ -32,7 +31,7 @@ export const VIEWS: Record<AppKey, View> = {
 function renderApp(k: AppKey) {
   // The Rep Workspace shows one rep's list: without an active rep there is nothing to show
   if (k === 'rep' && !(S.user && DAY[S.user])) return <div className="op"><div className="empty" data-no-rep>
-    {REPS.length ? 'This user is not a sales rep: open a rep’s list from Reports.' : 'There are no sales reps yet. Create one in Outreach Manager → Users with the Sales rep role.'}
+    {REPS.length ? 'This user is not a sales rep. Each rep’s list is in Outreach Manager → Reports.' : 'There are no sales reps yet. Create one in Outreach Manager → Users with the Sales rep role.'}
   </div></div>;
   const vw = VIEWS[k];
   let body: React.ReactNode;
@@ -42,7 +41,24 @@ function renderApp(k: AppKey) {
   const other = k === 'rep' && getMe()?.person !== S.user;
   return <div className={`oapp ${SIDEBAR}`}><aside className="sb">{vw.side()}</aside><div className="min-w-0 flex flex-col [&>.op]:flex-1">
     {other ? <div className="viewing" role="status" data-viewing><Icon n="eye" s={16} /><span>Viewing <b>{nameOf(S.user)}’s</b> list</span></div> : null}
-    <div className="op">{APP_FASE[k] === 'luego' ? <PhaseBanner /> : null}{body}</div></div></div>;
+    <Steady key={`${S.page[k]}:${det ?? ''}`}>{APP_FASE[k] === 'luego' ? <PhaseBanner /> : null}{body}</Steady></div></div>;
+}
+
+/** The page. A filter that leaves fewer rows does not move the screen: the page stays at least as tall as
+ * what is in view, so the browser keeps the scroll where it was. Scrolling up gives the space back. */
+function Steady({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hold = () => {
+    const el = ref.current, main = el?.closest('#main');
+    if (el && main) el.style.minHeight = `${Math.max(0, Math.floor(main.getBoundingClientRect().bottom - el.getBoundingClientRect().top))}px`;
+  };
+  useLayoutEffect(hold);
+  useEffect(() => {
+    const main = ref.current?.closest('#main');
+    main?.addEventListener('scroll', hold, { passive: true }); addEventListener('resize', hold);
+    return () => { main?.removeEventListener('scroll', hold); removeEventListener('resize', hold); };
+  }, []);
+  return <div className="op" ref={ref}>{children}</div>;
 }
 
 /* With cacheComponents, Next keeps up to 3 previous routes mounted and hidden (<Activity>). Their

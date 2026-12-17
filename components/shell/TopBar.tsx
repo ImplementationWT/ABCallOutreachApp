@@ -1,6 +1,6 @@
 'use client';
 /* Top bar (renderTop in artifact/app.html): brand with a name you rename by double click, the app
- * user menu (Walkthrough, change password, dark mode). The app tabs moved to the sidebar (AppSwitcher). */
+ * user menu (dark mode, log out). The app tabs moved to the sidebar (AppSwitcher). */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { PEO, initialsOf, type PersonKey } from '@/lib/domain';
 import { getMe, useMe } from '@/lib/state/auth';

@@ -6,15 +6,12 @@ import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, REPS, callRank, campNam
 import { inp, on } from '@/lib/state/actions';
 import type { Modal } from '@/lib/state/store';
 import { OutPill, Pill, PrTag, paged } from '@/components/ui';
-import { AccountPanel } from '@/components/auth/AccountPanel';
 import { ctEditModal } from '@/components/prp/contact';
 import { audienceModal, initiativesModal } from './audiences';
 
 export type ModalDef = { t: string; s?: string; wide?: boolean; body: React.ReactNode; foot?: React.ReactNode };
 
 export const MODALS: Record<string, (m: Modal) => ModalDef> = {
-  /* Not in the artifact: the signed-in user's account (change password, log out). */
-  account: () => ({ t: 'Account', s: 'Your user and password', body: <AccountPanel /> }),
   /* A contact, to see and edit (Properties → Contacts, or Edit on a property's contact card). */
   ctedit: ctEditModal,
   aud: audienceModal, inis: initiativesModal,

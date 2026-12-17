@@ -15,12 +15,12 @@ async function signIn(page: Page, user: string, pw: string) {
 test('pages and the API need a session; admin / adminmaster123 signs in', async ({ page, request }) => {
   await fixClock(page);
   expect((await request.get('/api/state')).status()).toBe(401);
-  await page.goto('/mgr/rules');
-  await expect(page).toHaveURL(/\/login\?next=%2Fmgr%2Frules$/);
+  await page.goto('/assignment-rules');
+  await expect(page).toHaveURL(/\/login\?next=%2Fassignment-rules$/);
   await signIn(page, 'admin', 'wrong-password');
   await expect(page.locator('.login [role=alert]')).toHaveText('User or password is not correct');
   await signIn(page, 'admin', 'adminmaster123');
-  await expect(page).toHaveURL(/\/mgr\/rules$/);
+  await expect(page).toHaveURL(/\/assignment-rules$/);
   await expect(page.locator('.op-h h1')).toHaveText('Global Assignment Rules'); // the old Assignment rules route
 });
 
@@ -28,34 +28,21 @@ test('change the password, log out and sign in with the new one', async ({ page 
   await fixClock(page);
   await page.goto('/login');
   await signIn(page, 'admin', 'adminmaster123');
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
+  await expect(page).toHaveURL(/\/reports$/);
   await expect(page.locator('.op-h h1')).toHaveText('Reports');
-  await page.locator('#usermenu').click();
-  await page.locator('[role=menu] [data-menu="password"]').click();
-  await expect(page.locator('.modal')).toContainText('Signed in as admin');
-  const form = page.locator('.modal form');
-  await form.locator('#pw-current').fill('nope-nope');
-  await form.locator('#pw-next').fill('n3w-password!');
-  await form.locator('#pw-confirm').fill('n3w-password!');
-  await form.locator('button', { hasText: 'Change password' }).click();
-  await expect(form.locator('[role=status]')).toHaveText('The current password is not correct');
-  await form.locator('#pw-current').fill('adminmaster123');
-  await form.locator('#pw-confirm').fill('something-else');
-  await form.locator('button', { hasText: 'Change password' }).click();
-  await expect(form.locator('[role=status]')).toHaveText('The new password and its confirmation do not match');
-  await form.locator('#pw-confirm').fill('n3w-password!');
-  await form.locator('button', { hasText: 'Change password' }).click();
-  await expect(form.locator('[role=status]')).toHaveText('Password changed. Other sessions of this user were closed.');
-  await page.keyboard.press('Escape');
+  // the menu has no password option: the same service as the first sign-in with a temporary password
+  const change = (current: string, next: string) => page.request.post('/api/auth/password', { data: { current, next } });
+  expect(await (await change('nope-nope', 'n3w-password!')).json()).toEqual({ error: 'The current password is not correct' });
+  expect((await change('adminmaster123', 'n3w-password!')).status()).toBe(200);
   await page.locator('#usermenu').click();
   await page.locator('[role=menu] [data-menu="logout"]').click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.goto('/rep/today');
+  await page.goto('/today');
   await expect(page).toHaveURL(/\/login/);
   await signIn(page, 'admin', 'adminmaster123');
   await expect(page.locator('.login [role=alert]')).toHaveText('User or password is not correct');
   await signIn(page, 'admin', 'n3w-password!');
-  await expect(page).toHaveURL(/\/rep\/today$/);
+  await expect(page).toHaveURL(/\/today$/);
 });
 
 test('five wrong passwords lock the user for a while', async ({ page }) => {

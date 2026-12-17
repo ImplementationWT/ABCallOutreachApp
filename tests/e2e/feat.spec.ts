@@ -5,7 +5,8 @@ import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
 import { DEMO_TEAM } from '../../lib/domain/demo';
 import { resetUsers, reseed, withDb } from './db';
 import { runMigrations } from '../../lib/db/migrations';
-import { fixClock } from './targets';
+import { choose, fixClock, switchApp } from './targets';
+import { oldPaths } from '../../lib/state/pages';
 
 const DAY = '2026-11-02';
 const NOW = `${DAY}T09:00`;
@@ -20,13 +21,13 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await resetUsers(); await reseed(); });
 
-async function page(browser: Browser, user: string, path = '/rep/today'): Promise<Page> {
+async function page(browser: Browser, user: string, path = '/today'): Promise<Page> {
   const p = await browser.newPage({ storageState: cookie(await token(user)), viewport: { width: 1440, height: 900 } });
   await fixClock(p);
   await p.goto(path);
   await p.waitForLoadState('networkidle');
   const start = p.locator('[data-act=startday]');
-  if (path === '/rep/today' && await start.count()) { await start.click(); await expect(p.locator('#toast')).toContainText('Workday started'); await p.waitForLoadState('networkidle'); }
+  if (path === '/today' && await start.count()) { await start.click(); await expect(p.locator('#toast')).toContainText('Workday started'); await p.waitForLoadState('networkidle'); }
   return p;
 }
 async function api(pw: { request: { newContext: (o: object) => Promise<APIRequestContext> } }, user: string) {
@@ -82,7 +83,7 @@ test.describe('2. Permanent campaigns', () => {
     });
   });
   test('Campaign Management: the audiences first, then one list (not grouped): active, then paused, then ended', async ({ browser }) => {
-    const p = await page(browser, 'admin', '/mgr/camp');
+    const p = await page(browser, 'admin', '/campaigns');
     const y = async (s: string) => (await p.locator(s).first().boundingBox())!.y;
     expect(await y('[data-audiences]')).toBeLessThan(await y('[data-camps]'));
     await expect(p.locator('[data-camps] [data-camp]')).toHaveCount(5);
@@ -90,18 +91,25 @@ test.describe('2. Permanent campaigns', () => {
     expect(order.slice(0, 2).sort()).toEqual(['C-ADMB', 'C-PPSM']);
     await expect(p.locator('[data-camp=C-PPSM]')).toContainText('Active');
     await expect(p.locator('[data-camps]')).toContainText('Daily campaign of');
-    await expect(p.locator('[data-camps] .grp-h')).toHaveCount(0); // no groups (the audiences above are grouped by initiative)
+    await expect(p.locator('[data-camps] .grp-h')).toHaveCount(0); // no groups
   });
   test('filter by audience', async ({ browser }) => {
-    const p = await page(browser, 'admin', '/mgr/camp');
-    await p.click('[data-act=filt][data-v="campaud|mb"]');
+    const p = await page(browser, 'admin', '/campaigns');
+    const aud = p.getByLabel('Filter by audience'), n = await withDb(db => db.collection('audiences').countDocuments());
+    await aud.click(); await expect(p.locator('[role=option]')).toHaveCount(n + 1); await p.keyboard.press('Escape'); // every audience there is, and All
+    // fewer rows: the page does not move or change its width
+    await p.setViewportSize({ width: 1280, height: 620 });
+    await p.locator('#main').evaluate(e => { e.scrollTop = e.scrollHeight; });
+    const at = await aud.boundingBox();
+    await choose(aud, 'mb');
+    expect(await aud.boundingBox()).toEqual(at);
     await expect(p.locator('[data-camps] [data-camp]')).toHaveCount(2); // Altadena and Malibu: active and its old daily one
     for (const t of await p.locator('[data-camps] [data-camp]').allTextContents()) expect(t).toContain('Malibu');
-    await p.click('[data-act=filt][data-v="campaud|all"]');
+    await choose(aud, 'all');
     await expect(p.locator('[data-camps] [data-camp]')).toHaveCount(5);
   });
   test('row actions say what they do; pause turns into resume; edit changes audiences and reps', async ({ browser }) => {
-    const p = await page(browser, 'admin', '/mgr/camp');
+    const p = await page(browser, 'admin', '/campaigns');
     const row = p.locator('[data-camp=C-ADMB]');
     await expect(row.locator('button')).toHaveText(['Edit', 'Pause', 'End']);
     for (const b of await row.locator('button').all()) expect(await b.getAttribute('aria-label')).toBeTruthy();
@@ -123,7 +131,7 @@ test.describe('2. Permanent campaigns', () => {
   });
   test('ending a campaign stops its assignments and keeps its history; the rep sees "No active campaigns"', async ({ browser }) => {
     const calls = await withDb(db => db.collection('call_log').countDocuments({ rep: 'may' }));
-    const a = await page(browser, 'admin', '/mgr/camp');
+    const a = await page(browser, 'admin', '/campaigns');
     await a.locator('[data-camp=C-PPSM] [data-act=campend]').click();
     await expect(a.locator('.modal')).toContainText('Ending is final');
     await a.locator('.modal [data-act=campenddone]').click();
@@ -135,13 +143,13 @@ test.describe('2. Permanent campaigns', () => {
     expect(await withDb(db => db.collection('call_log').countDocuments({ rep: 'may' }))).toBe(calls);
     // Maya's day not started and her list empty: her start screen says why
     await withDb(async db => { await db.collection('reservations').deleteMany({ date: DAY, rep: 'may' }); await db.collection('workdays').updateOne({ _id: `${DAY}:may` as never }, { $set: { st: 'reserved', startedAt: null } }); });
-    const m = await page(browser, 'maya', '/rep/today?no-start');
+    const m = await page(browser, 'maya', '/today?no-start');
     await expect(m.locator('.startw [data-empty=nocamp]')).toContainText('No active campaigns');
     await expect(m.locator('.startw')).not.toContainText('No campaign today');
     await withDb(db => db.collection('campaigns').updateOne({ _id: 'C-PPSM' as never }, { $set: { status: 'active', since: null } }));
   });
   test('a manager creates a campaign without a date: it is active at once', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/mgr/camp');
+    const a = await page(browser, 'admin', '/campaigns');
     await a.click('[data-act=newcamp]');
     await a.fill('#ncname', 'Malibu permits');
     await a.click('[data-act=ncaud][data-v=pp]'); await a.click('[data-act=ncaud][data-v=mb]');
@@ -166,7 +174,7 @@ test.describe('3. Manual dialing', () => {
     expect(href).toMatch(/^tel:\+1\d{10}$/);
     await link.click();
     // the contact is selected and on call, without leaving the view
-    await expect(p).toHaveURL(/\/rep\/today$/);
+    await expect(p).toHaveURL(/\/today$/);
     await expect(p.locator('.wdet .dh h2')).toHaveText((await row.locator('b').first().textContent())!);
     await expect(p.locator('.oncall')).toContainText('from your phone');
     const card = p.locator('.ph-r a[data-call]');
@@ -201,9 +209,9 @@ test.describe('4. Metrics', () => {
       await col.updateMany({}, { $unset: { connect: '' } });
       await db.collection('migrations').deleteOne({ _id: '2026-11-outcome-connect' as never });
       const r = await runMigrations(db);
-      expect(r.find(x => x.name === '2026-11-outcome-connect')).toMatchObject({ skipped: false, result: 'connect set on 11 outcomes' });
+      expect(r.find(x => x.name === '2026-11-outcome-connect')).toMatchObject({ skipped: false, result: 'connect set on 12 outcomes' });
       const no = (await col.find({ connect: false }).toArray()).map(d => d._id).sort();
-      expect(no).toEqual(['Left VM', 'Not Contacted', 'Wrong Number']);
+      expect(no).toEqual(['Left VM', 'Not Contacted', 'Text Sent', 'Wrong Number']);
     });
   });
   test('"counts as connect" stays configurable through the catalog API (the screen was removed)', async ({ playwright }) => {
@@ -223,13 +231,10 @@ test.describe('4. Metrics', () => {
       out: Object.fromEntries((await db.collection('outcomes').find({}).toArray()).map(o => [o._id, o])),
     }));
     const per = (rep?: string) => { const cs = calls.filter(c => !rep || c.rep === rep); return { calls: cs.length, con: cs.filter(c => out[c.out].connect).length, convos: cs.filter(c => out[c.out].group === 'conv').length, leads: cs.filter(c => out[c.out].lead).length }; };
-    const p = await page(browser, 'admin', '/mgr/reports');
-    // the day picker: the date centered in the field, the arrows as tall as the field, no repeated date
+    const p = await page(browser, 'admin', '/reports');
     await expect(p.locator('[data-report-day]')).toHaveText('Mon, Nov 2');
-    await expect(p.locator('[data-act=repnow]')).toHaveCount(0); // already today
-    const field = (await p.locator('[data-report-day] .pk-b').boundingBox())!;
-    for (const b of await p.locator('[data-report-bar] .rnav').all()) expect(Math.abs((await b.boundingBox())!.height - field.height)).toBeLessThanOrEqual(1);
-    expect(await p.locator('[data-report-day] .pk-b').evaluate(e => getComputedStyle(e).justifyContent)).toBe('center');
+    await expect(p.locator('[data-report-vs]')).toHaveText('Compared with Mon, Oct 26');
+    await expect(p.locator('[data-act=repnav][data-v="1"]')).toBeDisabled(); // nothing after today
     await expect(p.locator('#main')).not.toContainText('How each number is counted');
     const team = per();
     expect(team.calls).toBeGreaterThan(0);
@@ -265,26 +270,44 @@ test.describe('4. Metrics', () => {
     expect(await p.locator('[data-chart=calls-by-rep] [data-rep]').first().getAttribute('data-rep')).toBe(best);
     // the previous day
     await p.click('[data-act=repnav][data-v="-1"]');
-    await expect(p.locator('[data-report-day]')).toHaveText('Sun, Nov 1');
-    await p.click('[data-act=repnow]');
+    await expect(p.locator('[data-report-period]')).toHaveText('Sun, Nov 1');
+    // the last 7 days: the tiles are the sum of the days, against the 7 days before
+    const period = p.locator('[data-report-period]'), calls7 = await withDb(db => db.collection('call_log').countDocuments({ at: { $gte: '2026-10-27', $lt: '2026-11-03' }, rep: { $in: ['may', 'dan', 'pri'] } }));
+    await period.click(); await p.click('[data-period="7d"]');
+    await expect(period).toHaveText('Oct 27 – Nov 2');
+    await expect(p.locator('[data-report-vs]')).toHaveText('Compared with Oct 20 – Oct 26');
+    await expect(p.locator('[data-activity] [data-metric=calls] b')).toHaveText(String(calls7));
+    await expect(p.locator('[data-chart=team-trend]')).toContainText('Calls, period before');
+    await expect(p.locator('[data-chart=team-trend] .vtable tr')).toHaveCount(8);
+    // a past day, and then a range, in the calendar
+    await period.click(); await expect(p.locator('[data-day="2026-11-03"]')).toBeDisabled();
+    await p.getByLabel('Previous month').click(); await p.click('[data-day="2026-10-26"]'); await p.getByRole('button', { name: 'Apply' }).click();
+    await expect(period).toHaveText('Mon, Oct 26');
+    await expect(p.locator('[data-chart=results] [data-out=Undecided]')).toBeVisible();
+    await period.click(); await p.click('[data-day="2026-10-05"]'); await p.click('[data-day="2026-10-09"]'); await p.getByRole('button', { name: 'Apply' }).click();
+    await expect(period).toHaveText('Oct 5 – Oct 9');
+    // the control keeps its width whatever the dates are
+    const width = (await period.boundingBox())!.width;
+    await period.click(); await p.click('[data-period=today]');
+    expect((await period.boundingBox())!.width).toBe(width);
     await expect(p.locator('[data-report-day]')).toHaveText('Mon, Nov 2');
     await withDb(db => db.collection('call_log').deleteMany({ _id: { $in: [800001, 800002] } as never }));
   });
   test('the Outreach Manager (manager) and an administrator see Reports; a rep does not', async ({ browser }) => {
     for (const u of ['andrew', 'admin']) {
-      const m = await page(browser, u, '/mgr/reports');
+      const m = await page(browser, u, '/reports');
       await expect(m.locator('.op-h h1'), u).toHaveText('Reports');
       await expect(m.locator('[data-activity] [data-metric=calls] b'), u).toBeVisible();
       await expect(m.locator('.sb [data-act=pg_mgr][data-v=reports]'), u).toHaveCount(1);
     }
-    const r = await page(browser, 'maya', '/mgr/reports');
-    await expect(r).toHaveURL(/\/rep\/today$/);
+    const r = await page(browser, 'maya', '/reports');
+    await expect(r).toHaveURL(/\/today$/);
   });
 });
 
 test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
   test('the sidebar: Reports, Hand-offs, Campaign Management, Global Assignment Rules, Users; nothing removed is left', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/mgr/reports');
+    const a = await page(browser, 'admin', '/reports');
     const nav = (await a.locator('.sb button.nav').allTextContents()).map(t => t.trim());
     // Contact pool moved to Properties → Contacts (its filters) and monday sync to Hand-offs to sales
     expect(nav.filter(t => !/^Hand-offs/.test(t)).map(t => t.replace(/\d+$/, ''))).toEqual(['Reports', 'Campaign Management', 'Global Assignment Rules', 'Users']);
@@ -293,7 +316,7 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
     await expect(a.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   });
   test('Global Assignment Rules: the priorities of each rep, the other settings, then the rules that always apply; the waiting time of each result, without the old catalog screen', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/mgr/rules');
+    const a = await page(browser, 'admin', '/assignment-rules');
     await expect(a.locator('.op-h h1')).toHaveText('Global Assignment Rules');
     // the rules that always apply are folded until they are asked for
     await expect(a.locator('[data-area=elig]')).toBeHidden();
@@ -320,11 +343,14 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
     await a.goto('/mgr/sync'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('Hand-offs to sales');
     await a.goto('/mgr/pool'); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1')).toHaveText('Contacts');
     for (const p of ['/mgr/mail', '/mgr/live']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.op-h h1'), p).toHaveText('Reports'); }
-    for (const p of ['/rep/today', '/prp/props']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.sb'), p).not.toContainText('How it works'); }
+    // the addresses of before, in emails and in monday, lead to the new ones
+    for (const { source, destination } of oldPaths().filter(x => !x.source.includes(':'))) { const r = await a.request.get(source, { maxRedirects: 0 }); expect([r.status(), r.headers().location], source).toEqual([307, destination]); }
+    await a.goto('/prp/props/P-1003#ct=C-1'); await expect(a).toHaveURL(/\/properties\/P-1003(#ct=C-1)?$/); await expect(a.locator('.rh h1')).toHaveText('905 Arbolada Way');
+    for (const p of ['/today', '/properties']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.sb'), p).not.toContainText('How it works'); }
     expect((await a.goto('/data'))!.status()).toBe(404);
   });
   test('a setting changed in its area is saved: max attempts', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/mgr/rules');
+    const a = await page(browser, 'admin', '/assignment-rules');
     await a.locator('#cfg-maxAtt').fill('7'); await a.locator('#cfg-maxAtt').blur();
     await expect(a.locator('#toast')).toContainText('Rule saved');
     await a.waitForTimeout(800);
@@ -334,12 +360,12 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
   test('the old Call outcomes link lands in Global Assignment Rules; the manager changes the rules there', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/outc');
     await expect(a.locator('.op-h h1')).toHaveText('Global Assignment Rules');
-    const m = await page(browser, 'andrew', '/mgr/rules');
+    const m = await page(browser, 'andrew', '/assignment-rules');
     await expect(m.locator('#cfg-maxAtt')).not.toHaveAttribute('readonly', '');
   });
   test('a rep has no settings: Outreach Manager stays closed', async ({ browser }) => {
-    const r = await page(browser, 'maya', '/mgr/rules');
-    await expect(r).toHaveURL(/\/rep\/today$/);
+    const r = await page(browser, 'maya', '/assignment-rules');
+    await expect(r).toHaveURL(/\/today$/);
   });
 });
 
@@ -372,41 +398,43 @@ test.describe('6. Roles: the Outreach Manager (manager) does everything in Outre
     const m = await page(browser, 'andrew', '/mgr/live');
     const nav = (await m.locator('.sb button.nav').allTextContents()).map(t => t.trim());
     for (const n of ['Reports', 'Campaign Management', 'Global Assignment Rules']) expect(nav, n).toContain(n);
-    await m.goto('/mgr/camp'); await m.waitForLoadState('networkidle');
+    await m.goto('/campaigns'); await m.waitForLoadState('networkidle');
     await expect(m.locator('[data-camp=C-PPSM] [data-act=camppause]')).toBeVisible();
     // Contacts, filtered to max attempts: the contact's modal has Reactivate
-    await m.goto('/prp/cts'); await m.waitForLoadState('networkidle');
-    await m.locator('#ctfilter').selectOption('max');
+    await m.goto('/contacts'); await m.waitForLoadState('networkidle');
+    await choose(m.locator('#ctfilter'), 'max');
     await m.locator('#srcts').fill('Raymond Varga');
     await m.locator('[data-cts] .row', { hasText: 'Raymond Varga' }).click();
     await expect(m.locator('.modal [data-act=reactivate]')).toBeVisible();
-    for (const path of ['/mgr/live', '/mgr/camp', '/mgr/rules', '/mgr/reports']) {
+    for (const path of ['/mgr/live', '/campaigns', '/assignment-rules', '/reports']) {
       const r = await page(browser, 'maya', path);
-      await expect(r, path).toHaveURL(/\/rep\/today$/);
+      await expect(r, path).toHaveURL(/\/today$/);
     }
   });
 });
 
 test.describe('7. Layout', () => {
-  test('Reports: no buttons in the header, and room between the count and the progress bar of each rep', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/mgr/reports');
-    await expect(a.locator('.op-h button')).toHaveCount(0);
+  test('Reports: only the dates in the header, and room between the count and the progress bar of each rep', async ({ browser }) => {
+    const a = await page(browser, 'admin', '/reports');
+    await expect(a.locator('.op-h button')).toHaveCount(3);
     const card = a.locator('.repc').first();
     const gap = (await card.locator('.bar').boundingBox())!.y - ((await card.locator('.repc-prog').boundingBox())!.y + (await card.locator('.repc-prog').boundingBox())!.height);
     expect(gap).toBeGreaterThanOrEqual(7);
   });
   test('a manager in a rep’s list: the top bar keeps their own account, and a notice says whose list it is', async ({ browser }) => {
-    const a = await page(browser, 'andrew', '/mgr/reports');
-    await a.click('[data-act=viewas][data-v=may]');
+    const a = await page(browser, 'andrew', '/reports');
+    await expect(a.locator('[data-rep-card=may] .foot button')).toHaveText(['See list', 'Reassign']); // no "Open as"
+    await switchApp(a, 'Rep Workspace');
+    await expect(a).toHaveURL(/\/today$/); await expect(a.locator('[data-viewing]')).toHaveCount(1); // the change of page has ended
     await expect(a.locator('[data-viewing]')).toHaveText('Viewing Maya Torres’s list');
     await expect(a.locator('#usermenu .av')).toHaveText('AV');
-    const m = await page(browser, 'maya', '/rep/fu');
+    const m = await page(browser, 'maya', '/follow-ups');
     await expect(m.locator('[data-viewing]')).toHaveCount(0);
     await expect(m.locator('#usermenu .av')).toHaveText('MT');
   });
   test('the top bar shows whose account it is: name and role', async ({ browser }) => {
     for (const [u, name, role] of [['admin', 'Administrator', 'Administrator'], ['andrew', 'Andrew Vaitkevicius', 'Manager'], ['maya', 'Maya Torres', 'Sales rep']]) {
-      const p = await page(browser, u, u === 'maya' ? '/rep/fu' : '/mgr/live');
+      const p = await page(browser, u, u === 'maya' ? '/follow-ups' : '/mgr/live');
       await expect(p.locator('#usermenu [data-me] b'), u).toHaveText(name);
       await expect(p.locator('#usermenu [data-me] small'), u).toHaveText(role);
       await expect(p.locator('#usermenu [data-me]'), u).toBeVisible();
@@ -416,7 +444,7 @@ test.describe('7. Layout', () => {
 
 test.describe('8. Trend chart labels', () => {
   test('on a day with no calls the end labels stay inside the chart and do not overlap', async ({ browser }) => {
-    const p = await page(browser, 'admin', '/mgr/reports');
+    const p = await page(browser, 'admin', '/reports');
     // 40 days back: no calls in the seed that far, so the three lines end at 0
     for (let i = 0; i < 40; i++) await p.click('[data-act=repnav][data-v="-1"]');
     const box = (await p.locator('[data-chart=team-trend] svg[role=img]').boundingBox())!;
@@ -430,22 +458,24 @@ test.describe('8. Trend chart labels', () => {
 
 test.describe('9. Contacts filters, the contact modal and the one-screen property record', () => {
   test('Contacts: the Contact pool filters in one dropdown, with their counts', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/prp/cts');
-    const opts = (await a.locator('#ctfilter option').allTextContents()).map(t => t.replace(/\s*\([\d,]+\)$/, ''));
+    const a = await page(browser, 'admin', '/contacts');
+    await a.click('#ctfilter');
+    const opts = await a.locator('[role=listbox] [role=option] > span').allTextContents();
+    const n = Number((await a.locator('[role=option][data-value=lead] small').textContent())!.replace(/,/g, ''));
+    await a.keyboard.press('Escape');
     expect(opts).toEqual(['All contacts', 'Eligible, not reserved', 'Reserved today', 'Not due yet', 'On hold, no number', 'On hold, max attempts', 'Removed by the property', 'Closed', 'Do Not Call or suppressed', 'In AB sales pipeline', 'Handed to sales']);
-    await a.locator('#ctfilter').selectOption('lead');
-    const n = Number(/\(([\d,]+)\)$/.exec((await a.locator('#ctfilter option[value=lead]').textContent())!)![1].replace(/,/g, ''));
+    await choose(a.locator('#ctfilter'), 'lead');
     expect(n).toBeGreaterThan(0);
     await expect(a.locator('.toolbar')).toContainText(`${n} contacts`);
     for (const t of await a.locator('[data-cts] .row:not(.head) .pill:last-child').allTextContents()) expect(t).toMatch(/sales|lead/i);
   });
   test('a contact opens its modal; the edit is saved for the person (name, email, phones)', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/prp/cts');
+    const a = await page(browser, 'admin', '/contacts');
     await a.locator('#srcts').fill('Karen Brandt');
     const row = a.locator('[data-cts] .row:not(.head)').first();
     const ct = await row.getAttribute('data-ct');
     await row.click();
-    await expect(a).toHaveURL(/\/prp\/cts$/); // stays on Contacts
+    await expect(a).toHaveURL(/\/contacts$/); // stays on Contacts
     const m = a.locator('.modal');
     await expect(m.locator(`[data-ctedit="${ct}"]`)).toBeVisible();
     await m.locator('#ctln').fill('Brandt-Hill');
@@ -466,13 +496,13 @@ test.describe('9. Contacts filters, the contact modal and the one-screen propert
     await expect(m).toHaveCount(1);
   });
   test('a rep cannot edit: the modal is read only', async ({ browser }) => {
-    const r = await page(browser, 'maya', '/prp/cts');
+    const r = await page(browser, 'maya', '/contacts');
     if (!await r.locator('[data-cts]').count()) return; // a rep may not open Properties at all
     await r.locator('[data-cts] .row:not(.head)').first().click();
     await expect(r.locator('.modal [data-act=ctsave]')).toHaveCount(0);
   });
   test('the property record is one screen: data first, then contacts and call history side by side; no tabs, no monday', async ({ browser }) => {
-    const a = await page(browser, 'admin', '/prp/props/P-1003');
+    const a = await page(browser, 'admin', '/properties/P-1003');
     await expect(a.locator('.rh h1')).toHaveText('905 Arbolada Way');
     await expect(a.locator('.jtabs')).toHaveCount(0);
     const info = (await a.locator('[data-prp-sec=info]').boundingBox())!, cts = (await a.locator('[data-prp-sec=cts]').boundingBox())!, hist = (await a.locator('[data-prp-sec=hist]').boundingBox())!;

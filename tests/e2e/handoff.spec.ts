@@ -80,7 +80,7 @@ test('a lead goes to n8n with its data, after the response: the rep does not wai
   }));
   expect(body).toMatchObject({
     contact_id: a.ct, property_id: a.prop, property_name: p.addr, contact_name: c.n, rep: 'Maya Torres', outcome: 'Interested',
-    at: NOW, at_pt: 'Nov 2, 2026, 9:00 AM PT', contact_url: `${BASE}/prp/props/${a.prop}#ct=${a.ct}`, dry_run: false,
+    at: NOW, at_pt: 'Nov 2, 2026, 9:00 AM PT', contact_url: `${BASE}/properties/${a.prop}#ct=${a.ct}`, dry_run: false,
   });
   expect(String(body.address)).toContain(p.addr);
   expect(body.phones).toEqual(phones.map(x => '+1' + String(x.n).replace(/\D/g, '').slice(-10)));
@@ -113,7 +113,7 @@ test('n8n failing: the save is kept, 3 retries, then the error is in Hand-offs t
 
   // The manager sees it in Hand-offs to sales (monday sync was folded into it) and sends it again
   await fixClock(page);
-  await page.goto('/mgr/leads');
+  await page.goto('/hand-offs');
   await page.waitForLoadState('networkidle');
   await expect(page.locator('[data-handoff-alert]')).toContainText('not in monday yet');
   const row = page.locator(`[data-handoff="${c.ct}"]`);
@@ -133,7 +133,7 @@ test('n8n failing: the save is kept, 3 retries, then the error is in Hand-offs t
 
   // The old monday sync link lands on Hand-offs to sales
   await page.goto('/mgr/sync');
-  await expect(page).toHaveURL(/\/mgr\/leads$/);
+  await expect(page).toHaveURL(/\/hand-offs$/);
 });
 
 test('never twice: a contact with a deal is not sent again, by a save or by Retry', async ({ playwright }) => {

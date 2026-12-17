@@ -3,13 +3,14 @@
 import type React from 'react';
 import {
   T0, addDays,
-  AUDK, AUDS, C, CALLS, CFG, LEADS, OUT, PROPS, TODAY, isNoOut,
+  AUDK, AUDS, C, CALLS, isTextOut, CFG, LEADS, OUT, PROPS, TODAY, isNoOut,
   P, ctsOf, elig, first, nice, tidy, numOr, owners, fmtD, fmtS, propStatus, relDay, slotsOf, type Contact, type Status,
 } from '@/lib/domain';
 import { denied, dispatch, inp, on } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
 import { S, toast } from '@/lib/state/store';
 import { KPI_GRID, paged, AudPill, Icon, Kv, OutPill, P2Tag, PageHeader, PermitPill, Pill, StPill, StatFilter } from '@/components/ui';
+import { Select } from '@/components/ui/select';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { HistList } from '@/components/rep';
 
@@ -60,7 +61,7 @@ export function PrpRecord({ k }: { k: string }) {
   const p = PROPS.find(x => x.k === k);
   if (!p) return <div className="empty">Property not found.</div>;
   const cs = ctsOf(p.k), lead = LEADS.find(l => l.prop === p.k);
-  const ids = cs.map(c => c.k), ncalls = CALLS.filter(x => ids.includes(x.ct)).length;
+  const ids = cs.map(c => c.k), ncalls = CALLS.filter(x => ids.includes(x.ct) && !isTextOut(x.out)).length;
   const reopenable = propStatus(p) === 'Not Interested' && !cs.some(c => c.dnc || (!!c.out && OUT[c.out]?.propagates === 'person'));
   const no = cs.find(c => isNoOut(c.out));
   const ns = lead
@@ -140,12 +141,7 @@ function PrpContacts() {
     <PageHeader t="Contacts" sub="Every contact, and why they are or are not in today’s lists." />
     <div className="toolbar">
       <div className="search"><Icon n="search" s={15} /><input id="srcts" placeholder="Search name, address or phone" defaultValue={S.srch.cts || ''} {...inp('srch.cts')} /></div>
-      <span className="selw">
-        <select id="ctfilter" aria-label="Filter contacts" value={f} onChange={e => dispatch('filt', `ctf|${e.currentTarget.value}`)}>
-          {CT_FILTERS.map(([k, l]) => <option key={k} value={k}>{l} ({cnt(k).toLocaleString('en-US')})</option>)}
-        </select>
-        <Icon n="chd" s={16} />
-      </span>
+      <Select id="ctfilter" label="Filter contacts" value={f} opts={CT_FILTERS.map(([v, l]) => ({ v, l, hint: cnt(v).toLocaleString('en-US') }))} onChange={v => dispatch('filt', `ctf|${v}`)} />
       <span className="sp" /><span className="sm muted">{rows.length.toLocaleString('en-US')} contact{rows.length === 1 ? '' : 's'}</span>
     </div>
     <div className="rows" data-cts>

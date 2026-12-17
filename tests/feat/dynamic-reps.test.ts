@@ -56,7 +56,7 @@ describe('reps from the database', () => {
 /* The guard: no rep name or key in the app's code. The demo's team lives only in lib/domain/demo.ts
  * (and the demo world and walkthrough that use it). */
 describe('no rep fixed in the code', () => {
-  const DEMO = ['lib/domain/demo.ts', 'lib/domain/world.ts', 'lib/domain/tour.ts'];
+  const DEMO = ['lib/domain/demo.ts', 'lib/domain/world.ts'];
   const files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx|mts)$/.test(f) ? [p] : []; });
   const root = join(__dirname, '..', '..');
   const code = ['lib', 'components', 'app', 'scripts'].flatMap(d => files(join(root, d))).filter(f => !DEMO.some(x => f.replaceAll('\\', '/').endsWith(x)));

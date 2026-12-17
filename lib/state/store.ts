@@ -32,7 +32,6 @@ export type State = {
   pop: Pop | null;
   hl: string | null;
   top: boolean;
-  tour: { on: boolean; i: number; col: boolean; list: boolean; x: number | null; y: number | null };
   /** Pagination of each table: page index and rows per page (components/ui Pager). */
   pg: Record<string, { i: number; n: number }>;
   /** "Request more" is waiting for the server (buttons disabled, loading list). */
@@ -46,7 +45,6 @@ export const S: State = {
   view: 'in', page: { rep: 'today', mgr: 'reports', prp: 'props', p2: 'call' }, det: {}, tab: {},
   f: { ctf: 'all', prst: 'all', praud: 'all', script: false, campv: 'today', campaud: 'all' },
   user: '', sel: {}, draft: {}, srch: {}, modal: null, pop: null, hl: null, top: false,
-  tour: { on: false, i: 0, col: false, list: false, x: null, y: null },
   pg: {},
   loadingMore: false,
 };

@@ -1,14 +1,14 @@
 /* What the app does is saved in MongoDB and comes back after a reload. */
 import { expect, test } from '@playwright/test';
-import { btn, idle, openApp } from './targets';
+import { btn, idle, openApp, openAsMaya } from './targets';
 import { reseed, withDb } from './db';
 
 test.beforeEach(async () => { await reseed(); });
 
 test('a saved call, a new campaign and a rule survive a reload', async ({ page }) => {
   await openApp(page, '/');
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
-  await btn(page, 'Open as Maya').click(); await idle(page);
+  await expect(page).toHaveURL(/\/reports$/);
+  await openAsMaya(page);
   await btn(page, 'Start Workday').click(); await idle(page);
   await page.locator('.ob', { hasText: 'Left VM' }).first().click(); await idle(page);
   await page.locator('textarea.fld').first().fill('Saved in MongoDB');
@@ -27,15 +27,15 @@ test('a saved call, a new campaign and a rule survive a reload', async ({ page }
   await expect(page.locator('.qhead b')).toHaveText('Today: 1 of 14 documented');
   await expect(page.locator('.qi.done')).toContainText('Left VM');
 
-  await page.goto('/mgr/camp'); await page.waitForLoadState('networkidle');
+  await page.goto('/campaigns'); await page.waitForLoadState('networkidle');
   await btn(page, 'New campaign').click(); await idle(page);
   await btn(page, 'Create campaign').click(); await idle(page);
-  await page.goto('/mgr/rules'); await page.waitForLoadState('networkidle'); // Global Assignment Rules
+  await page.goto('/assignment-rules'); await page.waitForLoadState('networkidle'); // Global Assignment Rules
   await page.locator('#cfg-maxAtt').fill('4'); await page.locator('#cfg-maxAtt').blur(); await idle(page);
   await page.waitForTimeout(800);
   await page.reload(); await page.waitForLoadState('networkidle');
   await expect(page.locator('#cfg-maxAtt')).toHaveValue('4');
-  await page.goto('/mgr/camp'); await page.waitForLoadState('networkidle');
+  await page.goto('/campaigns'); await page.waitForLoadState('networkidle');
   await expect(page.locator('[data-camp=C-0001]')).toContainText('Active');
   await withDb(async db => {
     expect(await db.collection('rules').findOne({})).toMatchObject({ maxAtt: 4 });
@@ -54,7 +54,7 @@ test('the database rejects a malformed document', async ({ request }) => {
 });
 
 test('a new day: the first load runs the morning allocation for the active campaigns (a paused one gives nothing)', async ({ page }) => {
-  await openApp(page, '/mgr/camp');
+  await openApp(page, '/campaigns');
   // A new campaign starts with every active rep (feat/dynamic-reps): Priya is taken out, so it is Maya and Daniel
   await btn(page, 'New campaign').click(); await idle(page);
   await page.locator('.modal [data-act=ncrep]', { hasText: 'Priya Shah' }).click(); await idle(page);
@@ -67,8 +67,8 @@ test('a new day: the first load runs the morning allocation for the active campa
   expect(await withDb(db => db.collection('campaigns').findOne({ _id: 'C-ADMB' as never }))).toMatchObject({ status: 'paused', since: '2026-11-02' });
   await page.clock.setFixedTime(new Date(2026, 10, 3, 9, 0));
   await page.goto('/'); await page.waitForLoadState('networkidle');
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
-  await expect(page.locator('.op-h p')).toContainText('Tue, Nov 3');
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(page.locator('.op-h')).toContainText('Tue, Nov 3');
   await expect(page.locator('.repc', { hasText: 'Maya Torres' })).toContainText('Pacific Palisades');
   await expect(page.locator('.repc', { hasText: 'Priya Shah' })).toContainText('No active campaign');
   await page.waitForTimeout(800);

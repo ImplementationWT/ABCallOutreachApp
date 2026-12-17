@@ -393,6 +393,7 @@ export function effectsOf(c: Contact, out: string, fu?: string | null) {
     fx.push(`${c.n} is never called again`);
   } else {
     fx.push(`Back in the pool on ${fmtWD(nx!)} (${r.days} ${r.cal ? 'day' : 'business day'}${r.days > 1 ? 's' : ''}), any rep`);
+    if (d.text) fx.push('Logged as a text: not counted as a call or an attempt');
   }
   const n = attemptsOf(c) + (d.countsAsAttempt ? 1 : 0);
   if (n >= CFG.maxAtt && !d.lead && !isNoOut(out)) fx.push(d.needsFollowUp && n === CFG.maxAtt ? `This is attempt ${n} of ${CFG.maxAtt}: the follow-up is kept; if that call does not happen, the contact goes on hold` : `This is attempt ${n} of ${CFG.maxAtt}: the contact goes on hold after it`);

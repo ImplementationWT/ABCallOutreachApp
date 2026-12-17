@@ -1,7 +1,7 @@
 /* The full demo walk, run on the artifact and on the app with the same clicks.
  * Every toast and key text is collected and both transcripts must match. */
 import { expect, test, type Page } from '@playwright/test';
-import { TOASTS, noPager, sprint18, btn, idle, openApp, openArtifact, settle, toastText , openAsAndrew, openAsMaya, switchApp, userMenu } from './targets';
+import { TOASTS, noPager, sprint18, btn, idle, openApp, openArtifact, settle, toastText , openAsAndrew, openAsMaya, switchApp } from './targets';
 import { STORAGE, reseed } from './db';
 
 async function walk(page: Page, who: string) {
@@ -74,16 +74,6 @@ async function walk(page: Page, who: string) {
   if (art) { await btn(page, 'Call history').click(); await idle(page); await note('history', page.locator('.op .card').textContent()); }
   else await note('history', page.locator('[data-prp-sec=hist] .card').textContent());
 
-  // Walkthrough, start to end
-  await userMenu(page, 'tour');
-  for (let i = 0; i < 8; i++) {
-    await note(`tour ${i + 1}`, page.locator('.tourp').textContent());
-    // The last step went to Calling and AI, which is locked in the app
-    if (i < 7) await note(`tour ${i + 1} screen`, page.locator('.op h1, .op h2, .login h1').first().textContent());
-    if (i < 7) await btn(page, /^Next/, '.tourp').click(); await idle(page);
-  }
-  await btn(page, 'Finish', '.tourp').click(); await idle(page);
-  await note('tour closed', String(await page.locator('.tourp').count()));
   return log;
 }
 
@@ -112,18 +102,13 @@ test('artifact and app walk the same', async ({ browser }) => {
       expect(app).toContain(bare('The contacts that come back to you, and when.'));
       for (const name of ['SandraLiu']) { expect(art).toContain(name); expect(app).toContain(name); }
     },
-    // The day by rep is inside Reports now: today's lists, then the results
+    // The day by rep is inside Reports now: the results, then today's lists
     'live:': app => {
-      for (const t of ['Reports', 'Today’s lists', 'Reserved today', 'Maya Torres', 'Daniel Brooks', 'Priya Shah', 'Open as Maya', 'Results', 'Calls by rep, by result']) expect(app, t).toContain(bare(t));
+      for (const t of ['Reports', 'Today’s lists', 'Reserved today', 'Maya Torres', 'Daniel Brooks', 'Priya Shah', 'Results of the calls', 'Calls by rep', 'Conversion rates by rep']) expect(app, t).toContain(bare(t));
       expect(app).not.toContain(bare('Hand-offs to sales today'));
     },
-    'tour 1 screen:': (app, art) => { expect(art).toBe(bare('tour 1 screen: The day by rep')); expect(app).toBe(bare('tour 1 screen: Reports')); },
     'new campaign modal:': app => expect(app).toContain(bare('It is active from now until someone pauses or ends it')),
     'campaign:': app => expect(app).toBe(bare('campaign: Campaign created: Pacific Palisades is active. The next allocation uses it')),
-    // the walkthrough's rules step opens the old Assignment rules route: Global Assignment Rules
-    'tour 7 screen:': (app, art) => { expect(art).toBe(bare('tour 7 screen: Assignment rules')); expect(app).toBe(bare('tour 7 screen: Global Assignment Rules')); },
-    // Performance, Daily emails and monday sync were removed: the rules step points to Reports
-    'tour 7:': app => { expect(app).toContain(bare('Global Assignment Rules: allocation size')); expect(app).toContain(bare('Reports: Calls Made, Connects and New Leads')); expect(app).not.toContain(bare('Daily emails')); },
     'sync:': app => expect(app).toBe(bare('sync: removed')),
     'pool:': app => expect(app).toBe(bare('pool: removed')),
     // One screen: property data, then the contacts and the call history side by side; no monday tab

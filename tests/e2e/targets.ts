@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 
@@ -53,14 +53,18 @@ export const idle = (page: Page) => page.waitForTimeout(150);
 export const btn = (page: Page, text: string | RegExp, scope = 'body') => page.locator(scope).locator('button:not(#appsel)', { hasText: text }).first();
 
 
+/** Picks an option of the app's dropdown (components/ui/select.tsx) by its value. */
+export async function choose(sel: Locator, value: string) {
+  await sel.click();
+  await sel.page().locator(`[role=listbox] [role=option][data-value="${value}"]`).click();
+}
+
 const isArtifact = (page: Page) => page.url().startsWith('file:');
 /** Maya's list: the artifact picks her in its user picker; the app (signed in as admin) uses
- * "Open as Maya" in The day by rep, which does the same (S.user = may, Rep Workspace). */
+ * the app selector: for someone who is not a rep, Rep Workspace shows the first rep, Maya. */
 export async function openAsMaya(page: Page) {
   if (isArtifact(page)) { await btn(page, 'Maya Torres').click(); await idle(page); return; }
-  await switchApp(page, 'Outreach Manager');
-  await btn(page, 'Reports', '.sb').click(); await idle(page); // The day by rep is inside Reports now
-  await btn(page, 'Open as Maya').click(); await idle(page);
+  await switchApp(page, 'Rep Workspace');
 }
 /** Andrew's view: the artifact goes back to its picker and picks him; the app opens Outreach Manager. */
 export async function openAsAndrew(page: Page) {
@@ -76,12 +80,11 @@ export async function switchApp(page: Page, name: string) {
   await page.locator('[role=menu] [role=menuitem]', { hasText: name }).click(); await idle(page);
 }
 
-/** Walkthrough, change password or dark mode: the artifact's top bar buttons, the app's user menu. */
-export async function userMenu(page: Page, item: 'tour' | 'password' | 'theme') {
+/** Dark mode: the artifact's top bar button, the app's user menu. The walkthrough is only in the artifact. */
+export async function userMenu(page: Page, item: 'tour' | 'theme') {
   if (isArtifact(page)) {
     if (item === 'tour') await btn(page, 'Walkthrough', '#tools').click();
     if (item === 'theme') await page.locator('button[data-act="theme"]').click();
-    if (item === 'password') throw new Error('The artifact has no account');
     await idle(page); return;
   }
   await page.locator('#usermenu').click();

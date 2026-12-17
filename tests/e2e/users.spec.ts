@@ -33,27 +33,25 @@ test('team users: Andrew manages, Maya works her own list only', async ({ browse
 
   // Maya: first sign-in asks for her own password, then lands in her own list
   const maya = await signIn(browser, 'maya', pw.maya, 'maya-own-pass1');
-  await expect(maya).toHaveURL(/\/rep\/today$/);
+  await expect(maya).toHaveURL(/\/today$/);
   await expect(maya.locator('.me b')).toHaveText('Maya Torres');
   await maya.locator('#appsel').click();
   await expect(maya.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Properties/, /^Calling and AI/]);
   await maya.keyboard.press('Escape');
   await maya.goto('/mgr/live'); await maya.waitForLoadState('networkidle');
-  await expect(maya).toHaveURL(/\/rep\/today$/);
+  await expect(maya).toHaveURL(/\/today$/);
   await maya.goto('/'); await maya.waitForLoadState('networkidle');
-  await expect(maya).toHaveURL(/\/rep\/today$/);
+  await expect(maya).toHaveURL(/\/today$/);
   expect((await maya.request.get('/api/users')).status()).toBe(403);
   expect((await maya.request.post('/api/state', { data: { changes: { rules: { upsert: [] } } } })).status()).toBe(403);
   await maya.locator('#usermenu').click();
-  await expect(maya.locator('[role=menu] [role^=menuitem]')).toHaveText(['Walkthrough', 'Change password', 'Dark mode', 'Log out']);
-  await maya.locator('[role=menu] [data-menu="password"]').click();
-  await expect(maya.locator('.modal')).toContainText('Signed in as maya');
+  await expect(maya.locator('[role=menu] [role^=menuitem]')).toHaveText(['Dark mode', 'Log out']);
 
   // Andrew: lands on Reports, has Users in Outreach Manager
   const andrew = await signIn(browser, 'andrew', pw.andrew, 'andrew-own-pass1');
-  await expect(andrew).toHaveURL(/\/mgr\/reports$/);
+  await expect(andrew).toHaveURL(/\/reports$/);
   await expect(andrew.locator('.me b')).toHaveText('Andrew Vaitkevicius');
-  await andrew.goto('/mgr/users'); await andrew.waitForLoadState('networkidle');
+  await andrew.goto('/users'); await andrew.waitForLoadState('networkidle');
   await expect(andrew.locator('.sb')).toContainText('Users');
   await expect(andrew.locator('tr[data-user]')).toHaveCount(5);
   await expect(andrew.locator('tr[data-user="maya"]')).toContainText('Active');
@@ -80,9 +78,9 @@ test('team users: Andrew manages, Maya works her own list only', async ({ browse
   await harut.locator('#appsel').click();
   await expect(harut.locator('[role=menu] [role=menuitem]')).toHaveText([/^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   await harut.keyboard.press('Escape');
-  await harut.goto('/mgr/rules'); await harut.waitForLoadState('networkidle');
+  await harut.goto('/assignment-rules'); await harut.waitForLoadState('networkidle');
   await expect(harut.locator('#cfg-maxAtt')).toHaveAttribute('readonly', '');
-  await harut.goto('/mgr/camp'); await harut.waitForLoadState('networkidle');
+  await harut.goto('/campaigns'); await harut.waitForLoadState('networkidle');
   await harut.locator('button', { hasText: 'New campaign' }).click();
   await expect(harut.locator('#toast')).toContainText('You do not have permission for this');
 
@@ -94,7 +92,7 @@ test('team users: Andrew manages, Maya works her own list only', async ({ browse
   await expect(andrew.locator('tr[data-user="maya"]')).toContainText('Must set a password');
   expect((await maya.request.get('/api/state')).status()).toBe(401);
   const mayaAgain = await signIn(browser, 'maya', mayaTemp, 'maya-own-pass2');
-  await expect(mayaAgain).toHaveURL(/\/rep\/today$/);
+  await expect(mayaAgain).toHaveURL(/\/today$/);
 
   // Deactivate Harut
   await andrew.locator('tr[data-user="harut"] button', { hasText: 'Edit' }).click();
@@ -115,7 +113,7 @@ test('a new Sales rep: created in Users, joins every active campaign, and gets c
   const token = await withDb(db => createSession(db, 'admin'));
   const admin = await browser.newPage({ storageState: { cookies: [{ name: 'ab_session', value: token, domain: 'localhost', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }], origins: [] } });
   await fixClock(admin);
-  await admin.goto('/mgr/users'); await admin.waitForLoadState('networkidle');
+  await admin.goto('/users'); await admin.waitForLoadState('networkidle');
   await admin.locator('button', { hasText: 'New user' }).click();
   await admin.locator('#u-name').fill('Jane Newrep');
   await admin.locator('#u-username').fill('jnew');
@@ -138,12 +136,13 @@ test('a new Sales rep: created in Users, joins every active campaign, and gets c
 
   // She signs in, chooses her password, starts her day and gets contacts from the pool
   const jane = await signIn(browser, 'jnew', pw, 'jane-own-pass1');
-  await expect(jane).toHaveURL(/\/rep\/today$/);
+  await expect(jane).toHaveURL(/\/today$/);
   await expect(jane.locator('.me b')).toHaveText('Jane Newrep');
   await jane.locator('[data-act=startday]').click();
   await expect(jane.locator('#toast')).toContainText('Your priorities are not set yet');
-  await admin.goto('/mgr/rules'); await admin.waitForLoadState('networkidle');
-  await admin.getByLabel('Jane Newrep, P1: audience').selectOption({ index: 1 });
+  await admin.goto('/assignment-rules'); await admin.waitForLoadState('networkidle');
+  await admin.getByLabel('Jane Newrep, P1: audience').click();
+  await admin.locator('[role=listbox] [role=option]').nth(1).click();
   await admin.getByLabel('Jane Newrep, P1: percentage').fill('100');
   await admin.locator('[data-act=amsave]').click();
   await expect(admin.locator('#toast')).toContainText('Assignment rules saved for Jane Newrep');
@@ -154,16 +153,16 @@ test('a new Sales rep: created in Users, joins every active campaign, and gets c
   expect(mine).toBeGreaterThan(0);
 
   // The manager sees her in Reports
-  await admin.goto('/mgr/reports'); await admin.waitForLoadState('networkidle');
+  await admin.goto('/reports'); await admin.waitForLoadState('networkidle');
   await expect(admin.locator('[data-rep-card="jnew"]')).toContainText('Jane Newrep');
 
   // Deactivated: her rep stops being active and leaves the lists; her user cannot sign in
-  await admin.goto('/mgr/users'); await admin.waitForLoadState('networkidle');
+  await admin.goto('/users'); await admin.waitForLoadState('networkidle');
   await admin.locator('tr[data-user="jnew"] button', { hasText: 'Edit' }).click();
   await admin.locator('.modal .seg', { hasText: 'Deactivated' }).click();
   await admin.locator('.modal button', { hasText: 'Save' }).click();
   await expect(admin.locator('tr[data-user="jnew"]')).toContainText('Deactivated');
   expect(await withDb(db => db.collection('reps').findOne({ _id: 'jnew' as never }))).toMatchObject({ rep: true, active: false });
-  await admin.goto('/mgr/reports'); await admin.waitForLoadState('networkidle');
+  await admin.goto('/reports'); await admin.waitForLoadState('networkidle');
   await expect(admin.locator('[data-rep-card="jnew"]')).toHaveCount(0);
 });

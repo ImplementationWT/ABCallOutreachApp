@@ -8,10 +8,10 @@ export function generateStaticParams() {
 }
 
 // params are read inside Suspense, so the rest of the page (the frame) stays instant on navigation.
-export default function Page({ params }: PageProps<'/prp/props/[id]'>) {
+export default function Page({ params }: PageProps<'/properties/[id]'>) {
   return <Suspense fallback={null}><Route params={params} /></Suspense>;
 }
-async function Route({ params }: { params: PageProps<'/prp/props/[id]'>['params'] }) {
+async function Route({ params }: { params: PageProps<'/properties/[id]'>['params'] }) {
   const { id } = await params;
   return <AppScreen view="prp" page="props" det={id} />;
 }

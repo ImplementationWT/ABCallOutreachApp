@@ -29,7 +29,7 @@ async function as(browser: Browser, user: string): Promise<Page> {
   const token = await withDb(db => createSession(db, user));
   const page = await browser.newPage({ storageState: { cookies: [{ name: 'ab_session', value: token, domain: 'localhost', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }], origins: [] } });
   await fixClock(page);
-  await page.goto('/rep/today');
+  await page.goto('/today');
   await page.waitForLoadState('networkidle');
   return page;
 }

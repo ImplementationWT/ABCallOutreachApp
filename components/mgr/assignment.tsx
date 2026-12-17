@@ -5,7 +5,7 @@ import { dispatch, inp, on, setRecall } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
 import { Pill, Switch } from '@/components/ui';
 
-/** What each result does, from the outcome catalog; the waiting time can be changed. */
+/** What each result does, from the outcome catalog. Only the number of days can be changed: business or calendar days is fixed. */
 export function OutcomeRules() {
   const man = can('mgr.manage');
   return <section data-area="outcomes"><h2 className="rsec">After each call result</h2>
@@ -16,8 +16,8 @@ export function OutcomeRules() {
         return <tr key={k} data-outcome={k}>
           <td><b>{k}</b></td>
           <td>{d.lead ? 'Goes to sales' : d.final ? 'Never' : d.needsFollowUp ? 'The date and time the rep sets' : <span className="inline-flex items-center gap-[6px] whitespace-nowrap">
-            <input key={d.recallDays} className="numin" type="number" min={1} aria-label={`Days to wait after ${k}`} defaultValue={d.recallDays} readOnly={!man} onBlur={e => { const n = Number(e.currentTarget.value); if (n !== d.recallDays) setRecall(k, { recallDays: n }); }} />
-            <span className="segs flex-nowrap">{([[false, 'business days'], [true, 'days']] as const).map(([v, l]) => <button key={l} className="seg" aria-pressed={d.calendarDays === v} disabled={!man} onClick={() => { if (d.calendarDays !== v) setRecall(k, { calendarDays: v }); }}>{l}</button>)}</span></span>}</td>
+            <input key={d.recallDays} className="numin" type="number" min={1} aria-label={`Days to wait after ${k}`} defaultValue={d.recallDays} readOnly={!man} onBlur={e => { const n = Number(e.currentTarget.value); if (n !== d.recallDays) setRecall(k, n); }} />
+            <span className="muted" data-unit>{d.calendarDays ? 'day' : 'business day'}{d.recallDays === 1 ? '' : 's'}</span></span>}</td>
           <td>{d.lead || d.final ? '–' : d.sameRep ? <Pill t="Same rep" cls="blue" /> : <Pill t="Any rep" />}</td>
           <td>{d.countsAsAttempt ? 'Counts' : 'Does not count'}</td>
         </tr>;

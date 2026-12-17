@@ -5,6 +5,7 @@
  *
  * The state lives on the person's document (`handoff`), one entry per property, because a lead is
  * about a property: the same owner can become a lead for two houses and gets two deals. */
+import { recordPath } from '@/lib/state/pages';
 import { CALLS, P, slotsOf, type Contact, type Property } from './data';
 import { PEO, type PersonKey } from './people';
 import { normalizePhone } from './phone';
@@ -108,7 +109,7 @@ export function notesOf(c: Contact): LeadNote[] {
 }
 
 /** The link to the contact in the app: its property record, on the Contacts tab, with the contact highlighted. */
-export const contactUrl = (base: string, c: Contact) => `${base.replace(/\/+$/, '')}/prp/props/${encodeURIComponent(c.prop)}#ct=${encodeURIComponent(c.k)}`;
+export const contactUrl = (base: string, c: Contact) => `${base.replace(/\/+$/, '')}${recordPath(c.prop)}#ct=${encodeURIComponent(c.k)}`;
 
 export function leadPayload(c: Contact, x: { rep: PersonKey; outcome: string; at: string; lead: string | null; appUrl: string; dryRun?: boolean }): LeadPayload {
   const p = P(c.prop), [first, last] = splitName(c);

@@ -1,5 +1,5 @@
 /* ===== METRICS (one calculation for the dashboard, the rep view and the emails) ===== (artifact/app.html) */
-import { OUT, isConnectOut, isLeadOut } from './catalogs';
+import { OUT, isConnectOut, isLeadOut, isTextOut } from './catalogs';
 import { CALLS, type Call } from './data';
 import { D, TODAY, addDays, isBiz, iso, pct } from './dates';
 import { REPS, type RepKey } from './people';
@@ -10,7 +10,8 @@ export type Metrics = { calls: number; con: number; conv: number; leads: number;
 export const isConnect = (o: string) => isConnectOut(o);
 export const isConvo = (o: string) => !!OUT[o] && OUT[o].group === 'conv';
 export const isLead = (o: string) => isLeadOut(o);
-export function mOf(calls: Call[]): Metrics {
+export function mOf(log: Call[]): Metrics {
+  const calls = log.filter(x => !isTextOut(x.out));
   const m = { calls: calls.length, con: calls.filter(x => isConnect(x.out)).length, conv: calls.filter(x => isConvo(x.out)).length, leads: calls.filter(x => isLead(x.out)).length } as Metrics;
   m.d2c = pct(m.con, m.calls); m.c2v = pct(m.conv, m.con); m.v2l = pct(m.leads, m.conv);
   return m;

@@ -35,6 +35,8 @@ export type OutcomeDef = {
   phone: 'bad' | 'ok' | 'keep';
   /** Marks "Construction started" on the property. */
   started: boolean;
+  /** A text message, not a call: kept in the history, but not in Calls Made (metrics). */
+  text?: boolean;
   /** Shown as "proposed" (not confirmed by AB yet). */
   proposed: boolean;
   tone: Tone;
@@ -49,10 +51,12 @@ const o = (x: Partial<OutcomeDef> & Pick<OutcomeDef, 'group' | 'status' | 'tone'
 /** A catalog document written before `connect` existed: someone answered unless nobody did. */
 export const withConnect = (d: Omit<OutcomeDef, 'connect'> & { connect?: boolean }): OutcomeDef => ({ ...d, connect: d.connect ?? d.group !== 'none' });
 
-/** Seed of the catalog: the 11 outcomes, with the rules agreed with Andrew. */
+/** Seed of the catalog: the 12 outcomes, with the rules agreed with Andrew. */
 export const DEFAULT_OUTCOMES: [string, OutcomeDef][] = [
   ['Not Contacted', o({ group: 'none', status: 'Not Contacted', tone: 'n', hint: 'No answer, no voicemail', recallDays: 1, phone: 'keep' })],
   ['Left VM', o({ group: 'none', status: 'Not Contacted', tone: 'b', hint: 'Voicemail left', recallDays: 3, phone: 'keep' })],
+  // A text is not a call: no attempt, not in Calls Made. The wait is a proposal, the same as Left VM
+  ['Text Sent', o({ group: 'none', status: 'Not Contacted', tone: 'b', hint: 'Text message sent', recallDays: 3, phone: 'keep', countsAsAttempt: false, text: true })],
   // Wrong Number is not an attempt on the person (agreed with Andrew): only the number is marked wrong
   ['Wrong Number', o({ group: 'none', status: 'Not Contacted', tone: 'n', hint: 'Number is not theirs', recallDays: 1, phone: 'bad', countsAsAttempt: false })],
   ['Hung Up', o({ group: 'con', status: 'Not Contacted', tone: 'n', hint: 'Answered, no conversation', recallDays: 2, proposed: true })],

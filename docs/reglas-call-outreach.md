@@ -60,6 +60,7 @@ El catálogo está en la colección `outcomes` y lo cambia el Outreach Manager (
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Not Contacted | Sí | No | No | 1 día hábil | Nadie | No | Pendiente de confirmar con Andrew |
 | Left VM | Sí | No | No | 3 días hábiles | Nadie | No | Pendiente de confirmar con Andrew |
+| Text Sent | No: es un mensaje, no una llamada, y tampoco suma en Calls Made | No | No | 3 días hábiles | Nadie | No | Pendiente de confirmar con Andrew |
 | Wrong Number | **No (acordada)** | No | No | 1 día hábil al otro número válido; si no hay, sale del pool | Nadie | No | Pendiente de confirmar con Andrew |
 | Hung Up | Sí | Sí | No | 2 días hábiles | Nadie | No | Pendiente de confirmar con Andrew |
 | Undecided | Sí | Sí | No | 10 días naturales, mismo rep | Nadie | No | Pendiente de confirmar con Andrew |
@@ -82,7 +83,7 @@ El catálogo está en la colección `outcomes` y lo cambia el Outreach Manager (
 
 | # | Regla | Valor | Estado |
 | --- | --- | --- | --- |
-| 6.0 | Qué cuenta como intento | Cada llamada cuenta 1, excepto Wrong Number | Acordada |
+| 6.0 | Qué cuenta como intento | Cada llamada cuenta 1, excepto Wrong Number. Un texto (Text Sent) no es una llamada | Acordada |
 | 6.0b | Máximo | 6 (es el valor que usa hoy la app: `rules/default.maxAtt`). Al llegar, el contacto pasa a on-hold y sale del pool | Acordada |
 | 6.0c | Excepción del sexto intento | Si en el sexto intento se agenda un follow-up, se respeta. El contacto pasa a on-hold solo si esa llamada tampoco se concreta | Acordada |
 | 6.0d | Quién reactiva | El rep asignado, el Outreach Manager (Andrew, rol manager) o un administrador; el contacto vuelve al pool | Acordada |

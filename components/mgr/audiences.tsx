@@ -1,44 +1,40 @@
 'use client';
-/* Campaign Management > Audiences: the list by initiative, and the modals to edit an audience (filter,
- * script and offer) and the initiatives. Not in the artifact. Logic: lib/domain/audiences.ts. */
+/* Campaign Management > Audiences: one table with every audience, and the modals to edit an audience (its
+ * filter) and the initiatives. Not in the artifact. Logic: lib/domain/audiences.ts. */
 import { AUDIENCES, FIELDS, OPS, audienceError, countAudiences, filterText, initiatives, noValue, type Cond } from '@/lib/domain';
 import { dispatch, inp, on } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
 import type { Modal } from '@/lib/state/store';
 import { Icon, Pill } from '@/components/ui';
+import { Select } from '@/components/ui/select';
 import type { ModalDef } from './modals';
 
-const COLS = 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.8fr)_90px_120px_120px_44px]';
+const COLS = 'grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.6fr)_90px_120px_120px_44px]';
 const num = (n: number) => n.toLocaleString('en-US');
 
+/** Every audience in one table, in the order of the initiatives. The buttons are in the page header. */
 export function AudienceList() {
-  const man = can('mgr.manage'), n = countAudiences(AUDIENCES);
+  const man = can('mgr.manage'), n = countAudiences(AUDIENCES), order = initiatives();
+  const rows = [...AUDIENCES].sort((a, b) => order.indexOf(a.ini) - order.indexOf(b.ini));
   return <section data-audiences>
-    <div className="toolbar"><h2 className="rsec">Audiences</h2><span className="sp" />
-      {man ? <><button className="btn sec sm" {...on('iniedit')}>Initiatives</button><button className="btn sec sm" {...on('newaud')}><Icon n="plus" s={14} />New audience</button></> : null}</div>
-    {initiatives().map(ini => {
-      const l = AUDIENCES.filter(a => a.ini === ini);
-      if (!l.length) return <p className="empty-l" key={ini} data-ini={ini}><b>{ini}</b> · no audiences yet{man ? <button className="btn sec sm" {...on('newaud', ini)} aria-label={`Add an audience to ${ini}`}><Icon n="plus" s={14} />Add</button> : null}</p>;
-      return <div className="grp" key={ini} data-ini={ini}>
-        <div className="grp-h"><i />{ini}<span className="n">{l.length}</span></div>
-        <div className="rows">
-          <div className={`row head ${COLS}`}><span>Audience</span><span>Who is in it</span><span className="n">Contacts</span><span className="n">Eligible today</span><span className="pl-[16px]">Status</span><span /></div>
-          {l.map(a => <div key={a.k} className={`row ${COLS}`} data-audience={a.k}>
-            <div className="t"><b>{a.n}</b></div>
-            <div className="cell whitespace-normal">{filterText(a)}</div>
-            <div className="cell n"><b>{num(n[a.k].all)}</b><small className="min-[901px]:hidden">contacts</small></div>
-            <div className="cell n"><b>{num(n[a.k].ok)}</b><small className="min-[901px]:hidden">eligible today</small></div>
-            <div className="cell min-[901px]:pl-[16px]"><Pill t={a.active ? 'Active' : 'Inactive'} cls={a.active ? 'green dot' : ''} /></div>
-            <div className="cell">{man ? <button className="ibtn" {...on('audedit', a.k)} aria-label={`Edit audience ${a.n}`} title="Edit"><Icon n="edit" s={15} /></button> : null}</div>
-          </div>)}
-        </div>
-      </div>;
-    })}
+    <h2 className="rsec">Audiences</h2>
+    {rows.length ? <div className="rows">
+      <div className={`row head ${COLS}`}><span>Audience</span><span>Initiative</span><span>Who is in it</span><span className="n">Contacts</span><span className="n">Eligible today</span><span className="pl-[16px]">Status</span><span /></div>
+      {rows.map(a => <div key={a.k} className={`row ${COLS}`} data-audience={a.k}>
+        <div className="t"><b className="whitespace-normal">{a.n}</b></div>
+        <div className="cell whitespace-normal" data-ini={a.ini}>{a.ini}</div>
+        <div className="cell whitespace-normal">{filterText(a)}</div>
+        <div className="cell n"><b>{num(n[a.k].all)}</b><small className="min-[901px]:hidden">contacts</small></div>
+        <div className="cell n"><b>{num(n[a.k].ok)}</b><small className="min-[901px]:hidden">eligible today</small></div>
+        <div className="cell min-[901px]:pl-[16px]"><Pill t={a.active ? 'Active' : 'Inactive'} cls={a.active ? 'green dot' : ''} /></div>
+        <div className="cell">{man ? <button className="ibtn" {...on('audedit', a.k)} aria-label={`Edit audience ${a.n}`} title="Edit"><Icon n="edit" s={15} /></button> : null}</div>
+      </div>)}
+    </div> : <div className="empty">No audiences yet.</div>}
   </section>;
 }
 
 const Sel = ({ label, value, opts, act, id }: { label: string; value: string; opts: [string, string][]; act: string; id: string }) =>
-  <span className="selw audsel"><select aria-label={label} value={value} onChange={e => dispatch(act, `${id}|${e.currentTarget.value}`)}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><Icon n="chd" s={16} /></span>;
+  <Select className="audsel" label={label} value={value} opts={opts.map(([v, l]) => ({ v, l }))} onChange={v => dispatch(act, `${id}|${v}`)} />;
 
 function CondRow({ x, g, i }: { x: Cond; g: number; i: number }) {
   const f = FIELDS[x.f], id = `${g}|${i}`;
@@ -61,7 +57,9 @@ export function audienceModal(m: Modal): ModalDef {
     body: <>
       <div className="frow">
         <div><label className="lbl" htmlFor="audn">Name <em>*</em></label><input className="fld" id="audn" defaultValue={m.n} {...inp('audtxt.n')} /></div>
-        <div><label className="lbl">Initiative <em>*</em></label><Sel label="Initiative" value={m.ini} opts={initiatives().map(x => [x, x])} act="audini" id="i" /></div>
+        <div><label className="lbl">Initiative <em>*</em></label>{m.newIni
+          ? <div className="flex gap-[8px] items-center"><input className="fld" aria-label="New initiative" placeholder="Name of the new initiative" autoFocus defaultValue={m.ini} {...inp('audtxt.ini')} /><button className="ibtn" {...on('audinix')} aria-label="Pick one of the list instead" title="Pick one of the list instead"><Icon n="x" s={14} /></button></div>
+          : <Select className="w-full" label="Initiative" value={m.ini} onChange={v => dispatch('audini', `i|${v}`)} opts={[...initiatives().map(x => ({ v: x, l: x, g: 'Initiatives' })), { v: '+', l: 'New initiative', g: 'More' }, { v: '~', l: 'Rename or remove', g: 'More' }]} />}</div>
       </div>
       <label className="lbl">Who is in it <em>*</em></label>
       {/* The version changes when a condition is added or removed: the inputs are drawn again with their values */}
@@ -74,11 +72,6 @@ export function audienceModal(m: Modal): ModalDef {
       </div>)}
       <div className="toolbar mt-[8px] mb-0"><button className="btn sec sm" {...on('audaddg')}><Icon n="plus" s={14} />Or another group</button><span className="sp" />
         <span className="sm" data-audcount><b>{num(n.all)}</b> contacts match, <b>{num(n.ok)}</b> eligible today</span></div>
-      <label className="lbl" htmlFor="audscript">Script</label>
-      <textarea className="fld" id="audscript" defaultValue={m.script} {...inp('audtxt.script')} placeholder="Hi {first_name}, this is {rep} with Arzuman Brothers. I am calling about {address}…" />
-      <p className="sm muted m-[4px_0_0]">{'{first_name}'}, {'{rep}'}, {'{address}'} and {'{area}'} are filled in for each contact. Empty: the draft script.</p>
-      <label className="lbl" htmlFor="audoffer">Offer</label>
-      <textarea className="fld min-h-[70px]" id="audoffer" defaultValue={m.offer} {...inp('audtxt.offer')} />
       {m.edit ? <><label className="lbl">Status</label><div className="segs"><button className="seg" {...on('audact', '1')} aria-pressed={m.active}>Active</button><button className="seg" {...on('audact', '0')} aria-pressed={!m.active}>Inactive</button></div></> : null}
     </>,
     foot: <><span className="l" role="status">{err ?? ''}</span><button className="btn sec" {...on('mclose')}>Cancel</button><button className="btn pri" {...on('audsave')} disabled={!!err}>{m.edit ? 'Save audience' : 'Create audience'}</button></>,
@@ -88,17 +81,16 @@ export function audienceModal(m: Modal): ModalDef {
 export function initiativesModal(m: Modal): ModalDef {
   const rows = m.rows as { id: number; o: string; n: string }[];
   return {
-    t: 'Initiatives', s: 'They group the audiences. Renaming one moves its audiences with it.',
+    t: 'Initiatives', s: 'They only group the audiences and their results. Renaming one moves its audiences with it.',
     body: <div className="flex flex-col gap-[8px]">
       {rows.map((r, i) => {
-        const used = AUDIENCES.filter(a => r.o && a.ini === r.o).length;
+        const used = AUDIENCES.filter(a => a.ini === r.o).length;
         return <div key={r.id} className="flex gap-[8px] items-center">
           <input className="fld" aria-label={`Initiative ${i + 1}`} defaultValue={r.n} {...inp(`ini.${r.id}`)} />
           {used ? <span className="sm muted whitespace-nowrap">{used} audience{used === 1 ? '' : 's'}</span> : <button className="ibtn red" {...on('inidel', r.id)} aria-label={`Remove initiative ${i + 1}`} title="Remove"><Icon n="x" s={14} /></button>}
         </div>;
       })}
-      <div><button className="btn sec sm" {...on('iniadd')}><Icon n="plus" s={14} />Add initiative</button></div>
     </div>,
-    foot: <><button className="btn sec" {...on('mclose')}>Cancel</button><button className="btn pri" {...on('inisave')}>Save</button></>,
+    foot: <><button className="btn sec" {...on('iniback')}>Back</button><button className="btn pri" {...on('inisave')}>Save</button></>,
   };
 }

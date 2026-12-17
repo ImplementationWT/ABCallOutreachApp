@@ -18,9 +18,9 @@ function household() {
 beforeEach(() => { setToday(DAY0); household(); });
 
 describe('C1 configurable outcome catalog', () => {
-  it('the catalog is a database collection (outcomes), seeded with the 11 outcomes', () => {
+  it('the catalog is a database collection (outcomes), seeded with the 12 outcomes', () => {
     expect(COLLECTIONS as readonly string[]).toContain('outcomes');
-    expect(OUTK).toEqual(['Not Contacted', 'Left VM', 'Wrong Number', 'Hung Up', 'Undecided', 'Follow Up', 'Working on Plans', 'Interested', 'Not Interested', 'Already Building / Done', 'Do Not Contact']);
+    expect(OUTK).toEqual(['Not Contacted', 'Left VM', 'Text Sent', 'Wrong Number', 'Hung Up', 'Undecided', 'Follow Up', 'Working on Plans', 'Interested', 'Not Interested', 'Already Building / Done', 'Do Not Contact']);
     expect(DEFAULT_OUTCOMES.map(([k]) => k)).toEqual(OUTK);
   });
   it('each outcome stores active, counts-as-attempt, recall days (>= 1), propagates and needs follow-up', () => {
@@ -28,7 +28,7 @@ describe('C1 configurable outcome catalog', () => {
       const d = OUT[k] as OutcomeDef & Record<string, unknown>;
       for (const f of ['active', 'countsAsAttempt', 'recallDays', 'propagates', 'needsFollowUp']) expect(d, k).toHaveProperty(f);
       expect(d.recallDays, k).toBeGreaterThanOrEqual(1);
-      expect(d.countsAsAttempt, k).toBe(k !== 'Wrong Number'); // agreed with Andrew: Wrong Number is not an attempt
+      expect(d.countsAsAttempt, k).toBe(!['Wrong Number', 'Text Sent'].includes(k)); // agreed with Andrew: Wrong Number is not an attempt
     }
   });
   it('what an outcome does comes from the catalog in the database, not from the code', () => {
@@ -135,8 +135,8 @@ describe('C3 household propagation', () => {
 });
 
 describe('C4 maximum attempts and on-hold', () => {
-  it('every outcome adds one attempt, except Wrong Number (agreed with Andrew)', () => {
-    for (const out of OUTK) { household(); saveOutcome('C-4', 'may', out, ''); expect(C('C-4').att, out).toBe(out === 'Wrong Number' ? 0 : 1); }
+  it('every outcome adds one attempt, except Wrong Number (agreed with Andrew) and a text', () => {
+    for (const out of OUTK) { household(); saveOutcome('C-4', 'may', out, ''); expect(C('C-4').att, out).toBe(['Wrong Number', 'Text Sent'].includes(out) ? 0 : 1); }
   });
   it('an outcome set not to count as an attempt in the catalog does not add one', () => {
     OUT['Not Contacted'].countsAsAttempt = false;

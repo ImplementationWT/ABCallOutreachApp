@@ -88,19 +88,13 @@ async function walk(page: Page) {
     await note('pool search', text('.rows'));
   } else await note('pool search', 'removed');
   await btn(page, art ? 'The day by rep' : 'Reports', '.sb').click(); await idle(page);
-  await btn(page, 'Open as Daniel').click(); await idle(page);
-  await note('as daniel', text('.qhead'));
-  await note('as daniel detail', text('.wdet .dh'));
+  if (art) {
+    await btn(page, 'Open as Daniel').click(); await idle(page);
+    await note('as daniel', text('.qhead'));
+    await note('as daniel detail', text('.wdet .dh'));
+  } else { await note('as daniel', 'removed'); await note('as daniel detail', 'removed'); }
 
-  // Walkthrough list and "if there is time", collapse; theme
-  await userMenu(page, 'tour');
-  await page.locator('.tourp button[data-act="tourlist"]').click(); await idle(page);
-  await note('tour list', text('.tourp .tb'));
-  await page.locator('.tourp button[data-act="tourgo"]').nth(1).click(); await idle(page);
-  await note('tour reassign', text('.modal .mh'));
-  await note('tour collapsed', String(await page.locator('.tourp.col').count()));
-  await page.keyboard.press('Escape'); await idle(page);
-  await page.locator('.tourp button[data-act="tour"]').first().click(); await idle(page);
+  // Theme
   await userMenu(page, 'theme');
   await note('theme', page.evaluate(() => document.documentElement.dataset.theme || ''));
   return log;
@@ -115,7 +109,8 @@ test('artifact and app agree on the remaining actions', async ({ browser }) => {
   const b = await walk(pb);
   expect(b.length).toBe(a.length);
   // Sprint 18: the follow-up shows its time in the app ("on <day> at 10:00 AM")
-  const same = (s: string) => s.startsWith('effects:') ? s.replace(/atT/g, '') : s;
+  // and the rep's card shows the permit with its date (Andrew, December 17)
+  const same = (s: string) => s.startsWith('effects:') ? s.replace(/atT/g, '') : /^(picked|as daniel detail):/.test(s) ? s.replace(/(?:PermitIssued|PlansSubmitted)\w{3}\d+,\d{4}(?=Attempt)/, '') : s;
   // Permanent campaigns (Andrew's round 1): the data model's Campaigns table has no date now
   const camp = (s: string) => s.replace('Campaigns1row=campaignofaday.5rowsinthedemo.DateDateAudiencesDropdown', 'Campaigns1row=campaign(activeuntilpausedorended).5rowsinthedemo.NameTextStatusActive,Paused,EndedAudiencesDropdown').replace('+Newcampaignfortomorrow', '+Newcampaign').replace('+Dailyemails:therep’smorningcampaign', '').replace('+mondaysync:whatwaspushedtoday', '').replace('+Data:theprocessfromAtoZandwhereitruns', '').replace('+Contactpool:whyeach', '+Contacts:whyeach').replace(/^(record:.*)Markconstructionstarted$/, '$1');
   for (let i = 0; i < a.length; i++) { if (b[i].endsWith(': removed')) continue; expect(same(b[i]), `step ${i}`).toBe(camp(sprint18(a[i]))); }
@@ -123,12 +118,12 @@ test('artifact and app agree on the remaining actions', async ({ browser }) => {
 
 test('app: old #vista links, back button and the rename', async ({ page }) => {
   await openApp(page, '/#vista=mgr&pagina=rules');
-  await expect(page).toHaveURL(/\/mgr\/rules$/);
+  await expect(page).toHaveURL(/\/assignment-rules$/);
   await expect(page.locator('.op-h h1')).toHaveText('Global Assignment Rules');
   await page.locator('.sb button', { hasText: 'Reports' }).click();
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
+  await expect(page).toHaveURL(/\/reports$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/mgr\/rules$/);
+  await expect(page).toHaveURL(/\/assignment-rules$/);
   await expect(page.locator('.op-h h1')).toHaveText('Global Assignment Rules');
   await expect(page.locator('.op-h h1')).toHaveCount(1);
   await page.locator('#emp').dblclick();
@@ -138,42 +133,21 @@ test('app: old #vista links, back button and the rename', async ({ page }) => {
   await expect(page).toHaveTitle('Acme Rebuild · Call Outreach');
   await page.reload();
   await expect(page.locator('#emp')).toHaveText('Acme Rebuild');
-  await openApp(page, '/prp/props/P-1003');
+  await openApp(page, '/properties/P-1003');
   await expect(page.locator('.rh h1')).toHaveText('905 Arbolada Way');
 });
 
-async function drag(page: Page) {
-  await userMenu(page, 'tour');
-  const box = async () => { const b = (await page.locator('.tourp').boundingBox())!; return [Math.round(b.x), Math.round(b.y)]; };
-  const h = (await page.locator('.tourp .th').boundingBox())!;
-  const before = await box();
-  await page.mouse.move(h.x + 60, h.y + h.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(h.x - 340, h.y - 300, { steps: 8 });
-  await page.mouse.up();
-  const after = await box();
-  await page.locator('.tourp button', { hasText: /^Next/ }).click(); await idle(page);
-  return [before, after, await box()];
-}
-test('the walkthrough panel drags the same', async ({ browser }) => {
-  const pa = await browser.newPage({ storageState: STORAGE }); await openArtifact(pa);
-  const pb = await browser.newPage({ storageState: STORAGE }); await openApp(pb, '/');
-  const a = await drag(pa), b = await drag(pb);
-  expect(b).toEqual(a);
-  expect(b[1][0]).toBeLessThan(b[0][0]);
-});
-
 test('app: no "To validate" labels on the rules', async ({ page }) => {
-  await openApp(page, '/mgr/rules');
+  await openApp(page, '/assignment-rules');
   await expect(page.locator('.op-h h1')).toHaveText('Global Assignment Rules');
   await expect(page.locator('.op')).not.toContainText('To validate');
 });
 
 test('app: Calling and AI is locked for everyone', async ({ page }) => {
-  await openApp(page, '/p2/call');
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
+  await openApp(page, '/calling');
+  await expect(page).toHaveURL(/\/reports$/);
   await page.locator('#appsel').click();
   await expect(page.locator('[data-app="p2"]')).toHaveAttribute('aria-disabled', 'true');
   await page.locator('[data-app="p2"]').click({ force: true });
-  await expect(page).toHaveURL(/\/mgr\/reports$/);
+  await expect(page).toHaveURL(/\/reports$/);
 });

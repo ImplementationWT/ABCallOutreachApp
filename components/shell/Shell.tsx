@@ -1,5 +1,5 @@
 'use client';
-/* The page frame (the artifact's .shell, #layer, #tourw and #toast) plus what render() and the
+/* The page frame (the artifact's .shell, #layer and #toast) plus what render() and the
  * EVENTS section did around the views: URL sync, scroll to top, highlight, title and keyboard. */
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -11,7 +11,6 @@ import { S, brand, bump, store, useRev } from '@/lib/state/store';
 import { Layer } from './Layer';
 import { Toast } from './Toast';
 import { TopBar } from './TopBar';
-import { Tour } from './Tour';
 
 /** Pages outside the app frame (no top bar, no data). */
 const AUTH_PAGES = ['/login', '/password'];
@@ -101,7 +100,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="main" id="main" ref={main}>{children}</div>
     </div>
     <Layer />
-    <Tour />
     <Toast />
   </>;
 }

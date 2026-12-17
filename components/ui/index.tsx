@@ -2,7 +2,7 @@
 /* ===== COMMON PIECES ===== (artifact/app.html): ico, pill and its variants, av, head, statF, kv,
  * prTag, p2tag, bar, picker, datef, phaseBan. */
 import type React from 'react';
-import { AUDS, audienceSplit, OUT, PEO, ST_TONE, audBy, ownerOf, fmtS, fmtWD, type AudKey, type Contact, type PersonKey, type Property, type Status } from '@/lib/domain';
+import { AUDS, audienceSplit, OUT, PEO, ST_TONE, audBy, ownerOf, fmtD, fmtS, fmtWD, type AudKey, type Contact, type PersonKey, type Property, type Status } from '@/lib/domain';
 import { on, registerDate } from '@/lib/state/actions';
 import { PAGE_SIZES, S } from '@/lib/state/store';
 import { IC } from './icons';
@@ -50,7 +50,8 @@ export function AudiencePills({ c }: { c: Contact }) {
   const { main, others } = audienceSplit(c);
   return <>{main ? <Pill t={main.n} cls="blue" /> : <Pill t="In no audience" />}{others.length ? <Pill t={'Also in ' + others.map(a => a.n).join(', ')} /> : null}</>;
 }
-export const PermitPill = ({ p }: { p: Property }) => p.permit === 'Permit Issued' ? <Pill t={'Permit Issued ' + fmtS(p.permitDate)} cls="green" /> : p.permit === 'Plans Submitted' ? <Pill t={'Plans Submitted ' + fmtS(p.permitDate)} cls="amber" /> : <Pill t="No permit yet" />;
+/** `year`: the date with its year (the rep's card). */
+export const PermitPill = ({ p, year }: { p: Property; year?: boolean }) => p.permit === 'None' ? <Pill t="No permit yet" /> : <Pill t={p.permit + (p.permitDate ? ' ' + (year ? fmtD : fmtS)(p.permitDate) : '')} cls={p.permit === 'Permit Issued' ? 'green' : 'amber'} />;
 export const P2Tag = ({ t = 'Phase 2' }: { t?: string }) => <span className="p2tag"><Icon n="layers" s={11} />{t}</span>;
 export function Bar({ n, d, cls = '' }: { n: number; d: number; cls?: string }) {
   return <div className="bar"><i className={cls} style={{ width: `${d ? Math.round(n * 100 / d) : 0}%` }} /></div>;

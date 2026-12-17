@@ -39,10 +39,8 @@ a.btn.sec{color:var(--ink)}
 
 /* Section labels: the same room in every screen */
 .rsec{margin:24px 0 12px}
-.op-h+.rsec{margin-top:0}
+.op-h+.rsec,.op-h+[data-audiences]>.rsec{margin-top:0}
 .op-h+.toolbar .rsec,.toolbar>.rsec{margin:0}
-.empty-l{display:flex; align-items:center; gap:8px; min-height:32px; margin:0 4px 8px; font-size:13px; color:var(--muted)}
-.empty-l b{color:var(--ink)}
 
 /* Figures: four equal columns */
 .kpis4{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px}
@@ -76,6 +74,8 @@ a.btn.sec{color:var(--ink)}
 .am-b>.rsec{margin-top:0}
 
 /* Whose list a manager is looking at */
+/* The scroll bar has its place even when there is nothing to scroll: the page keeps its width */
+.main{scrollbar-gutter:stable}
 .viewing{display:flex; align-items:center; gap:8px; padding:8px 32px; font-size:13.5px; background:var(--b50); color:var(--b700); border-bottom:1px solid var(--b100)}
 @media (max-width:900px){ .viewing{padding-inline:16px} }
 }

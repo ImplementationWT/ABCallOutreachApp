@@ -27,7 +27,7 @@ y el reloj del navegador fijo en el día del artifact (2 de noviembre de 2026, 8
 - `tests/e2e/compare.spec.ts`: captura del artifact y de la app en cada ruta, en claro, oscuro y ancho de móvil,
   con diff de píxeles. Las imágenes quedan en `test-results/compare/`.
 - `tests/e2e/flow.spec.ts` y `more.spec.ts`: el mismo recorrido con clics en el artifact y en la app
-  (Maya, Andrew, fichas, Data, Walkthrough completo); los textos y toasts de ambos deben coincidir.
+  (Maya, Andrew, fichas, Data); los textos y toasts de ambos deben coincidir.
 
 ## Base de datos (MongoDB)
 
@@ -145,14 +145,15 @@ compartido con n8n y las demás apps (`~/n8n-production`).
 | Ruta | Vista del artifact |
 | --- | --- |
 | `/login` · `/password` | Login, y elegir contraseña tras una temporal (no están en el artifact) |
-| `/mgr/users` | Usuarios, roles y permisos (solo con el permiso Users) |
+| `/users` | Usuarios, roles y permisos (solo con el permiso Users) |
 | `/` | Lleva a cada usuario a su inicio: un rep a su lista, un manager a The day by rep |
-| `/rep/today` · `/rep/fu` · `/rep/calls` · `/rep/help` | Rep Workspace: My Outbound Dashboard, My follow-ups, My calls today, How it works |
-| `/mgr/reports` · `leads` · `camp` · `rules` | Outreach Manager. `/mgr/pool` lleva a `/prp/cts` y `/mgr/sync` a `/mgr/leads` |
-| `/prp/props` · `/prp/cts` · `/prp/imp` · `/prp/help` | Properties |
-| `/prp/props/[id]` | Ficha de propiedad en una sola pantalla: datos, y abajo contactos e historial de llamadas lado a lado. P. ej. `/prp/props/P-1003` |
-| `/p2/call` · `enrich` · `aud` · `prov` · `help` | Calling and AI (fase 2, con el banner de fase) |
-| `/data` | Data (`dbPage`): modos A to Z, Tables, Access by app, Where it runs |
+| `/today` · `/follow-ups` · `/calls` | Rep Workspace: My Outbound Dashboard, My follow-ups, My calls today |
+| `/reports` · `/hand-offs` · `/campaigns` · `/assignment-rules` | Outreach Manager |
+| `/properties` · `/contacts` · `/data-loads` | Properties |
+| `/properties/[id]` | Ficha de propiedad en una sola pantalla: datos, y abajo contactos e historial de llamadas lado a lado. P. ej. `/properties/P-1003` |
+| `/calling` · `/enrich` · `/new-audiences` · `/provider-checklist` | Calling and AI (fase 2, con el banner de fase) |
+
+Las direcciones están en `lib/state/pages.ts`. Las anteriores, con la app delante (`/mgr/reports`), llevan a las nuevas.
 
 Los enlaces antiguos del artifact (`/#vista=mgr&pagina=rules`) redirigen a su ruta.
 

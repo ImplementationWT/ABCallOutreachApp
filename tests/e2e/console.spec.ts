@@ -1,10 +1,10 @@
 /* No console errors (hydration mismatches included) on any route, in light and dark. */
 import { expect, test } from '@playwright/test';
-import { APP_PAGES } from '../../lib/state/pages';
+import { PATHS } from '../../lib/state/pages';
 import { STORAGE } from './db';
 import { fixClock } from './targets';
 
-const ROUTES = ['/', '/prp/props', '/prp/props/P-1003', ...Object.entries(APP_PAGES).flatMap(([a, ps]) => ps.map(p => `/${a}/${p}`))];
+const ROUTES = ['/', '/properties', '/properties/P-1003', ...Object.values(PATHS).flatMap(ps => Object.values(ps))];
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`console is clean (${colorScheme})`, async ({ browser }) => {
     const ctx = await browser.newContext({ colorScheme, storageState: STORAGE });

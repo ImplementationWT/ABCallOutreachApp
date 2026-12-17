@@ -19,7 +19,7 @@ const lead = (x: Record<string, unknown> = {}) => ({
   contact_name: 'Linda Navarro', first_name: 'Linda', last_name: 'Navarro', phones: ['+13105550142', '+16265550100'], email: 'linda@example.com',
   rep: 'Maya Torres', outcome: 'Interested', at: '2026-11-27T10:05', at_pt: 'Nov 27, 2026, 10:05 AM PT',
   notes: [{ at: 'Nov 27, 2026, 10:05 AM', rep: 'Maya Torres', outcome: 'Interested', note: 'Wants to rebuild in spring' }, { at: 'Nov 20, 2026, 9:00 AM', rep: 'Daniel Brooks', outcome: 'Call Back', note: 'Call after 5' }],
-  contact_url: 'https://outreach.example/prp/props/P-1001#ct=C-5001', dry_run: false, ...x,
+  contact_url: 'https://outreach.example/properties/P-1001#ct=C-5001', dry_run: false, ...x,
 });
 const page = (alias: string, items: unknown[]) => ({ [alias]: [{ items_page: { items } }] });
 const contactItem = (id: string, name: string, phone = '', email = '') => ({ id, name, column_values: [{ id: 'contact_phone', text: phone }, { id: 'contact_email', text: email }] });
@@ -129,7 +129,7 @@ describe('the workflow, step by step', () => {
       'Phone: +13105550142', 'Email: linda@example.com',
       'Notes: Nov 27, 2026, 10:05 AM, Maya Torres, Interested: Wants to rebuild in spring',
       'Nov 20, 2026, 9:00 AM, Daniel Brooks, Call Back: Call after 5',
-      'Contact in the app: https://outreach.example/prp/props/P-1001#ct=C-5001',
+      'Contact in the app: https://outreach.example/properties/P-1001#ct=C-5001',
     ]);
   });
 

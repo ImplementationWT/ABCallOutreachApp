@@ -3,11 +3,11 @@
  * mgrRules. Modals are in ./modals.tsx. */
 import type React from 'react';
 import {
-  AUDIENCES, AUDS, C, CALLS, CAMPS, CFG, DAY, LEADS, P, TODAY,
+  AUDIENCES, AUDS, C, CALLS, isTextOut, CAMPS, CFG, DAY, LEADS, P, TODAY,
   CAMP_ST, HANDOFF_ST, audName, campName, inCampaign, canRetry, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nice, nowPT,
   type RepKey,
 } from '@/lib/domain';
-import { inp, on } from '@/lib/state/actions';
+import { dispatch, inp, on } from '@/lib/state/actions';
 import { S, bump, toast } from '@/lib/state/store';
 import { can } from '@/lib/state/auth';
 import { UsersPage } from './users';
@@ -18,6 +18,7 @@ import { AudienceList } from './audiences';
 import { DailyMail, OutcomeRules } from './assignment';
 import { RepPriorities } from './priorities';
 import { Avatar, Icon, PageHeader, Pill, paged } from '@/components/ui';
+import { Select } from '@/components/ui/select';
 
 export function MgrSide() {
   return <Sidebar k="mgr" items={[['Today'], ['reports', 'Reports', 'chart'], ['leads', 'Hand-offs to sales', 'hand', LEADS.filter(l => l.fresh).length], ['Settings'], ['camp', 'Campaign Management', 'cal'], ['rules', 'Global Assignment Rules', 'gear'], ...(can('users.manage') ? [['Admin'], ['users', 'Users', 'key']] as SbItem[] : [])]} />;
@@ -77,7 +78,7 @@ const ST_ORDER: Record<string, number> = { active: 0, paused: 1, ended: 2 };
 const reservedIn = (c: (typeof CAMPS)[number]) => c.reps.reduce((a, r) => a + (DAY[r]?.list ?? []).filter(k => inCampaign(c.auds, C(k), C(k).res?.aud)).length, 0);
 function CampRow({ c }: { c: (typeof CAMPS)[number] }) {
   const st = CAMP_ST[c.status], man = can('mgr.manage');
-  const calls = CALLS.filter(x => c.reps.includes(x.rep as RepKey) && x.at.slice(0, 10) === TODAY && inCampaign(c.auds, C(x.ct), x.aud)).length;
+  const calls = CALLS.filter(x => c.reps.includes(x.rep as RepKey) && x.at.slice(0, 10) === TODAY && !isTextOut(x.out) && inCampaign(c.auds, C(x.ct), x.aud)).length;
   const when = c.date ? `Daily campaign of ${fmtUS(c.date)}` : c.status === 'active' ? `Active since ${c.since ? fmtS(c.since) : c.created ? fmtS(c.created) : 'creation'}` : c.since ? `${st.n} ${fmtS(c.since)}` : st.n;
   const name = campName(c);
   return <div className={`row ${CAMP_COLS}`} data-camp={c.k}>
@@ -101,12 +102,16 @@ function MgrCamps() {
     .sort((a, b) => ST_ORDER[a.status] - ST_ORDER[b.status] || (b.created || b.date || '').localeCompare(a.created || a.date || '') || a.k.localeCompare(b.k));
   const pg = paged('camps', rows);
   return <>
-    <PageHeader t="Campaign Management" sub="Who gets called, and by which reps." more="An audience is a group of contacts defined by filters. A campaign puts audiences and reps together. It stays active until someone pauses or ends it, and several can be active at once; a contact in two of them is assigned once." acts={<button className="btn pri" {...on('newcamp')}><Icon n="plus" s={15} />New campaign</button>} />
+    <PageHeader t="Campaign Management" sub="Who gets called, and by which reps." more="First the audience: a group of contacts defined by filters, under an initiative that only groups the results. Then the campaign: it puts audiences and reps together, and is what assigns contacts. Last, how much of each audience a rep gets, in Global Assignment Rules. A campaign stays active until someone pauses or ends it, and several can be active at once; a contact in two of them is assigned once." acts={<>
+      {can('mgr.manage') ? <button className="btn sec" {...on('newaud')}><Icon n="plus" s={15} />New audience</button> : null}
+      <button className="btn pri" {...on('newcamp')}><Icon n="plus" s={15} />New campaign</button>
+    </>} />
     <AudienceList />
     <h2 className="rsec">Campaigns</h2>
-    <div className="toolbar" data-camp-filter><span className="sm muted">Audience</span><span className="segs">
-      {['all', ...AUDIENCES.map(a => a.k)].map(k => <button key={k} className="seg" {...on('filt', `campaud|${k}`)} aria-pressed={aud === k}>{k === 'all' ? 'All' : audName(k)}</button>)}
-    </span><span className="sp" /><span className="sm muted">{rows.length} campaign{rows.length === 1 ? '' : 's'}</span></div>
+    <div className="toolbar" data-camp-filter>
+      <Select label="Filter by audience" value={aud} onChange={v => dispatch('filt', `campaud|${v}`)}
+        opts={[{ v: 'all', l: 'All audiences' }, ...AUDIENCES.map(a => ({ v: a.k, l: a.n, hint: a.active ? undefined : 'Inactive' }))]} />
+      <span className="sp" /><span className="sm muted">{rows.length} campaign{rows.length === 1 ? '' : 's'}</span></div>
     {rows.length ? <><div className="rows" data-camps>
       <div className={`row head ${CAMP_COLS}`}><span>Campaign</span><span>Audiences</span><span>Reps</span><span>Status</span><span>Today</span><span /></div>
       {pg.rows.map(c => <CampRow key={c.k} c={c} />)}</div>{pg.pager}</>
@@ -162,10 +167,9 @@ function MgrRules() {
   </>;
 }
 
-/* reports is the dashboard (live, the old The day by rep, lands there too); rules: Global Assignment
- * Rules (the old Assignment rules route); outc: the old Call outcomes link. Contact pool and monday
+/* reports is the dashboard; rules: Global Assignment Rules. The day by rep and Call outcomes are in them. Contact pool and monday
  * sync were removed: their filters are in Properties → Contacts, the sends to monday (with Retry) in
- * Hand-offs to sales; the old URLs redirect there (next.config.ts). */
-export const MgrPages: Record<'reports' | 'live' | 'leads' | 'camp' | 'rules' | 'users' | 'outc', () => React.ReactNode> = {
-  reports: ReportsPage, live: ReportsPage, leads: MgrLeads, camp: MgrCamps, rules: MgrRules, users: UsersPage, outc: MgrRules,
+ * Hand-offs to sales; the old addresses lead there (lib/state/pages.ts). */
+export const MgrPages: Record<'reports' | 'leads' | 'camp' | 'rules' | 'users', () => React.ReactNode> = {
+  reports: ReportsPage, leads: MgrLeads, camp: MgrCamps, rules: MgrRules, users: UsersPage,
 };

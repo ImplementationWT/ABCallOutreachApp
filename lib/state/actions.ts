@@ -8,10 +8,9 @@
 import type React from 'react';
 import {
   AUDIENCES, C, CAMPS, CFG, DAY, EMAIL, FIELDS, OPS, audBy, audienceError, emptyReason, initiatives, mailRules, newAudKey, nice, type Cond,
-  OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
-  campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
-  startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
-import { TOUR } from '@/lib/domain/tour';
+  OUT, P, isLeadOut, isNoOut, REPS, T0, TODAY,
+  campName, campsOf, newCampKey, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
+  syncLog, D, pacificDay, movePeriod, periodOf, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
 import { go, openProp } from './navigation';
 import { queueSort } from './rep';
 import { APPS, PAGE_SIZES, S, bump, store, toast, type AppKey, type ViewKey } from './store';
@@ -33,8 +32,8 @@ export const registerDate = (k: string, fn: (v: string) => void) => { DK[k] = fn
 const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
-  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', newaud: 'mgr.manage', audedit: 'mgr.manage', audsave: 'mgr.manage', iniedit: 'mgr.manage', inisave: 'mgr.manage', mailset: 'mgr.manage', handoffretry: 'mgr.manage',
-  reopen: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
+  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', newaud: 'mgr.manage', audedit: 'mgr.manage', audsave: 'mgr.manage', inisave: 'mgr.manage', mailset: 'mgr.manage', handoffretry: 'mgr.manage',
+  reopen: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
 export function dispatch(act: string, v?: string, el?: HTMLElement, e?: React.SyntheticEvent | Event) {
@@ -88,10 +87,6 @@ A.cal = (v, t) => { const r = t!.getBoundingClientRect(); const cur = t!.dataset
 A.calnav = v => { if (S.pop?.t !== 'cal') return false; const m = new Date(S.pop.m); m.setMonth(m.getMonth() + Number(v)); S.pop.m = m; return false; };
 A.calpick = v => { const fn = S.pop && DK[S.pop.key]; S.pop = null; if (fn) fn(v); };
 A.nop = () => false;
-A.account = () => { S.modal = { k: 'account' }; };
-/* The avatar: the artifact's "Switch user" went to the demo's user picker; with the real login it opens Account
- * (change password, log out). A manager opens a rep's list with "Open as" in The day by rep. */
-A.signout = () => { S.modal = { k: 'account' }; };
 A.openprop = v => { openProp(v); };
 IN.popq = v => { if (S.pop?.t === 'pick') { S.pop.q = v; S.pop.kb = 0; } };
 
@@ -172,7 +167,6 @@ function savedToast(u: RepKey, v: string) {
 
 /* ===== OUTREACH MANAGER ===== */
 A.replist = v => { S.modal = { k: 'replist', r: v }; };
-A.viewas = v => { S.user = v as RepKey; go('rep', 'today'); };
 A.reassign = v => {
   const r = v as RepKey, mine = campsOf(r);
   const shared = (x: RepKey) => Number(campsOf(x).some(c => mine.includes(c)));
@@ -224,8 +218,8 @@ A.campend = v => { S.modal = { k: 'endcamp', c: v }; };
 A.campenddone = () => { const c = campBy(S.modal!.c); S.modal = null; if (!c || c.status === 'ended') return; c.status = 'ended'; c.since = TODAY; toast(`${campName(c)} ended. Its history is kept`); };
 /* ----- Audiences and initiatives (Campaign Management) ----- */
 const firstCond = (): Cond => ({ f: 'zone', op: 'is', v: [] });
-const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], script: '', offer: '', active: true, ...x }; };
-A.newaud = v => audForm(v ? { ini: v } : {});
+const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], active: true, ...x }; };
+A.newaud = () => audForm({});
 A.audedit = v => { const a = audBy(v); if (a) { const { k, ...x } = structuredClone(a); audForm({ ...x, edit: k }); } };
 /** "group|condition|value": the condition, and the value. */
 const condAt = (v: string): [Cond, string] => { const [g, i, ...rest] = v.split('|'); return [S.modal!.any[Number(g)][Number(i)], rest.join('|')]; };
@@ -234,7 +228,13 @@ A.audop = v => { const [x, op] = condAt(v); x.op = op; if (FIELDS[x.f].t !== 'op
 A.audopt = v => { const [x, o] = condAt(v); x.v = x.v.includes(o) ? x.v.filter(y => y !== o) : [...x.v, o]; };
 IN.audval = (v, k) => { const [g, i] = k.split('.').map(Number); (S.modal!.any as Cond[][])[g][i].v = v.trim() ? [v.trim()] : []; };
 IN.audtxt = (v, k) => { S.modal![k] = v; };
-A.audini = v => { S.modal!.ini = v.slice(2); };
+/** The initiative: one of the list, '+' to write a new one, '~' to rename or remove them. */
+A.audini = v => {
+  const x = v.slice(2), m = S.modal!;
+  if (x === '~') { S.modal = { k: 'inis', back: m, rows: initiatives().map((n, id): IniRow => ({ id, o: n, n })) }; return; }
+  m.newIni = x === '+'; m.ini = m.newIni ? '' : x;
+};
+A.audinix = () => { S.modal!.newIni = false; S.modal!.ini = initiatives()[0] ?? ''; };
 A.audact = v => { S.modal!.active = v === '1'; };
 A.audaddc = v => { S.modal!.any[Number(v)].push(firstCond()); };
 A.audaddg = () => { S.modal!.any.push([firstCond()]); };
@@ -245,33 +245,37 @@ A.auddelc = v => {
   S.modal!.ver++;
 };
 A.audsave = () => {
-  const m = S.modal!, a = { n: m.n.trim(), ini: m.ini, any: m.any, script: m.script.trim(), offer: m.offer.trim(), active: m.active };
+  const m = S.modal!, written = m.ini.trim(), inis = initiatives();
+  // A new initiative written like one there is uses that one
+  const a = { n: m.n.trim(), ini: inis.find(i => i.toLowerCase() === written.toLowerCase()) ?? written, any: m.any, active: m.active };
   const err = audienceError(a);
   if (err) { toast(err); return; }
+  if (!inis.includes(a.ini)) CFG.inis = [...inis, a.ini];
   const cur = m.edit && audBy(m.edit);
   if (cur) Object.assign(cur, a); else AUDIENCES.push({ k: newAudKey(), ...a });
   S.modal = null; toast(cur ? `${a.n} saved. The next allocation uses it` : `${a.n} created. Add it to a campaign to assign its contacts`);
 };
 type IniRow = { id: number; o: string; n: string };
-A.iniedit = () => { const l = initiatives(); S.modal = { k: 'inis', rows: l.map((n, id): IniRow => ({ id, o: n, n })), seq: l.length }; };
 IN.ini = (v, k) => { const r = (S.modal!.rows as IniRow[]).find(x => x.id === Number(k)); if (r) r.n = v; };
-A.iniadd = () => { S.modal!.rows.push({ id: S.modal!.seq++, o: '', n: '' }); };
+/** Back to the audience, with what was being written. */
+A.iniback = () => { S.modal = S.modal!.back; };
 A.inidel = v => { S.modal!.rows = (S.modal!.rows as IniRow[]).filter(r => r.id !== Number(v)); };
 A.inisave = () => {
-  const rows = (S.modal!.rows as IniRow[]).map(r => ({ ...r, n: r.n.trim() })).filter(r => r.n || r.o);
+  const rows = (S.modal!.rows as IniRow[]).map(r => ({ ...r, n: r.n.trim() }));
   if (rows.some(r => !r.n)) { toast('Every initiative needs a name'); return; }
   if (new Set(rows.map(r => r.n.toLowerCase())).size < rows.length) { toast('Two initiatives have the same name'); return; }
-  const to = new Map(rows.filter(r => r.o).map(r => [r.o, r.n]));
+  const to = new Map(rows.map(r => [r.o, r.n]));
   for (const a of AUDIENCES) a.ini = to.get(a.ini) ?? a.ini;
   CFG.inis = rows.map(r => r.n);
-  S.modal = null; toast('Initiatives saved');
+  const back = S.modal!.back; back.ini = to.get(back.ini) ?? '';
+  S.modal = back; toast('Initiatives saved');
 };
 
 /* ----- Call results and daily emails (Global Assignment Rules) ----- */
-/** Changes the waiting time of a call result in the catalog (saved by the server, like the rest of it). */
-export const setRecall = (name: string, x: { recallDays?: number; calendarDays?: boolean }) => {
+/** Changes how many days a call result waits (saved by the server, like the rest of the catalog). */
+export const setRecall = (name: string, recallDays: number) => {
   if (!can('mgr.manage')) { denied(); return; }
-  void serverAct({ action: 'update', name, ...x }, () => toast(`${name}: waiting time saved`), '/api/outcomes');
+  void serverAct({ action: 'update', name, recallDays }, () => toast(`${name}: waiting time saved`), '/api/outcomes');
 };
 A.mailset = v => {
   const [k, x] = v.split('|'), m = mailRules();
@@ -298,10 +302,10 @@ A.reactivate = v => { void serverAct({ action: 'reactivate', ct: v }, () => toas
 A.handoffretry = v => { void serverAct({ action: 'handoff', ct: v }, () => toast('Sending to monday again')); return false; };
 A.syncreload = () => { void loadState(true).then(() => bump()); return false; };
 
-const reportDayOf = () => (S.f.repd as string) || pacificDay();
-/* Reports: the day shown, moved one day with ‹ ›, back to today in Pacific time. */
-A.repnav = v => { const d = addDays(reportDayOf(), Number(v)); const n = iso(d); if (n > pacificDay()) return false; S.f.repd = n; };
-A.repnow = () => { S.f.repd = ''; };
+/* Reports: the period shown (a key of periodOf), moved to the one before or after with ‹ ›. Pacific time. */
+export const reportPeriod = () => periodOf((S.f.repp as string) || 'today', pacificDay());
+A.repper = v => { S.f.repp = v; };
+A.repnav = v => { const p = reportPeriod(); if (Number(v) > 0 && p.to >= pacificDay()) return false; S.f.repp = movePeriod(p, Number(v)); };
 
 /* ===== PROPERTIES ===== */
 A.go_mgr_leads = () => { go('mgr', 'leads'); };
@@ -332,33 +336,3 @@ A.ctsave = () => {
 export const pageAct = (k: AppKey) => 'pg_' + k;
 for (const [k] of APPS) A[pageAct(k)] = v => { S.page[k] = v; S.det[k] = null; S.top = true; };
 
-/* ===== WALKTHROUGH ===== */
-/* The walkthrough tells the demo's story (lib/domain/tour.ts) with whoever has the contact in their
- * list: no rep is named here. */
-const listing = (k: string) => REPS.find(r => DAY[r]?.list.includes(k)) ?? REPS[0];
-const ensureRep = (r: RepKey) => { S.user = r; if (DAY[r] && DAY[r].st !== 'started') startDay(r); };
-const selRep = (n: string) => { const c = ctByName(n), r = listing(c.k); ensureRep(r); S.sel[r] = c.k; go('rep', 'today'); S.hl = c.k; };
-/** The go() of each TOUR step, by index (texts are in lib/domain/tour.ts). */
-export const TOUR_GO: (() => void)[] = [
-  () => { go('mgr', 'reports'); },
-  () => { S.user = REPS[0] ?? ''; go('rep', 'today'); },
-  () => { selRep('Laura Whitfield'); },
-  () => { selRep('Elena Marsh'); },
-  () => { selRep('Michael Brandt'); },
-  () => { selRep('Henry Okafor'); },
-  () => { go('mgr', 'rules'); },
-  () => { /* "What phase 2 adds": Calling and AI is locked, the step is told from where the presenter is */ },
-];
-export const TOUR_MAS: [string, () => void][] = [
-  ['Contacts: why each contact is or is not in today’s lists', () => { S.f.ctf = 'all'; go('prp', 'cts'); }],
-  ['Reassign what a rep has not called', () => { go('mgr', 'reports'); A.reassign(REPS[1] ?? REPS[0]); }],
-  ['905 Arbolada Way: the property record with its three contacts', () => { openProp(PROPS.find(p => p.addr === '905 Arbolada Way')!.k, 'cts'); }],
-  ['New campaign', () => { go('mgr', 'camp'); A.newcamp(''); }],
-];
-function tourShow(i: number) { S.tour.i = i; S.tour.list = false; S.tour.col = false; S.modal = null; S.pop = null; TOUR_GO[i](); }
-A.tour = () => { S.tour.on = !S.tour.on; if (S.tour.on) tourShow(S.tour.i || 0); };
-A.tourstep = v => { const n = S.tour.i + Number(v); if (n >= 0 && n < TOUR.length) tourShow(n); };
-A.tourto = v => { tourShow(Number(v)); };
-A.tourlist = () => { S.tour.list = !S.tour.list; S.tour.col = false; };
-A.tourcol = () => { S.tour.col = !S.tour.col; };
-A.tourgo = v => { S.tour.list = false; S.tour.col = true; S.modal = null; TOUR_MAS[Number(v)][1](); };

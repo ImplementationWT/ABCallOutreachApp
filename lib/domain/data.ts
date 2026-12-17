@@ -157,6 +157,12 @@ export const slotsOf = (c: Contact) => ctIx().byOwner.get(c.base || c.k) || [c];
 export const owners = () => CTS.filter(c => !c.base);
 export const ctByName = (n: string) => CTS.find(c => c.n === n)!;
 export const fullAddr = (p: Property) => `${nice(p.addr) || 'No address'}, ${p.city ? nice(p.city) : AUDS[p.aud].city}`;
+/** The property in Google Maps, satellite view (!1e3); null without a street address. */
+export const mapUrl = (p: Property) => {
+  if (!p.addr?.trim()) return null;
+  const city = p.city ? `${nice(p.city)}, ${[p.state || 'CA', p.zip].filter(Boolean).join(' ')}` : AUDS[p.aud].city;
+  return `https://www.google.com/maps/place/${encodeURIComponent(`${nice(p.addr)}, ${city}`)}/data=!3m1!1e3`;
+};
 /** A number for display, or "—" when the data load did not have it. */
 export const numOr = (n: number | null | undefined, unit = '') => n == null ? '—' : n.toLocaleString('en-US') + unit;
 

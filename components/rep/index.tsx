@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 import type React from 'react';
 import {
   AUDS, audienceSplit, profileOf, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
-  callsOn, campName, emptyReason, campsOf, ctsOf, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
+  isTextOut, mapUrl, callsOn, campName, emptyReason, campsOf, ctsOf, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
   dialable, fullAddr, getClock, historyOf, lastCallOf, isoT, listOf, mOf, nice, tidy, openOf, ownerOf, phIdx, propStatus, relDay,
   nameOf, type Contact, type Property, type RepKey,} from '@/lib/domain';
 import { dispatch, inp, on } from '@/lib/state/actions';
@@ -14,7 +14,7 @@ import { CallLink } from './CallLink';
 import { myFollowUps, queueSort } from '@/lib/state/rep';
 import { S, bump } from '@/lib/state/store';
 import { Sidebar } from '@/components/shell/Sidebar';
-import { AudiencePills, Bar, DateField, Icon, Kv, OutPill, P2Tag, PageHeader, Pill, PrTag, StPill, paged } from '@/components/ui';
+import { AudiencePills, Bar, DateField, Icon, Kv, OutPill, P2Tag, PageHeader, PermitPill, Pill, PrTag, StPill, paged } from '@/components/ui';
 
 const repCamps = () => campsOf(S.user);
 /* Render-time writes to S, as in the artifact (default selection and the draft of a contact). */
@@ -114,14 +114,16 @@ function RepDetail({ c }: { c: Contact }) {
   const dr = draftOf(c.k);
   const sibs = ctsOf(p.k).filter(x => x !== c);
   const ix = phIdx(c), good = c.phones.filter(x => x.st !== 'bad').length;
-  const aud = audienceSplit(c).main;
   const needsFu = !!dr.out && !!OUT[dr.out]?.needsFollowUp, fu = fuOf(dr), fuPast = !!fu && fu <= isoT(getClock()), fuOk = !needsFu || (!!fu && !fuPast);
+  const canSave = !!dr.out && fuOk, why = !dr.out ? 'Pick a result to save.' : needsFu && !fu ? 'Pick the call back date and time.' : needsFu && fuPast ? 'The call back must be later than now.' : '';
+  const save = <button className="btn pri" {...on('saveout', c.k)} disabled={!canSave} title={why || undefined}><Icon n="check" s={15} />Save and next</button>;
+  const map = mapUrl(p);
   return <>
     <div className="dcard"><div className="dh"><div><h2>{nice(c.n)}</h2><p>{roleOf(c)}, {fullAddr(p)}</p><div className="pills">
       {call || removed ? null : <PrTag c={c} sm />}
       {ownerOf(c) === u && !call ? <Pill t={isFu ? 'Your follow-up, due today' : 'Your undecided contact'} cls="amber" /> : null}
-      <AudiencePills c={c} /><Pill t={`Attempt ${call ? c.att : c.att + 1} of ${CFG.maxAtt}`} />
-    </div></div><div className="acts"><button className="btn sec sm" {...on('openprop', p.k)}><Icon n="home" s={14} />Open property</button></div></div></div>
+      <AudiencePills c={c} />{p.permit === 'None' ? null : <PermitPill p={p} year />}<Pill t={`Attempt ${call ? c.att : c.att + 1} of ${CFG.maxAtt}`} />
+    </div></div><div className="acts"><button className="btn sec sm" {...on('openprop', p.k)}><Icon n="home" s={14} />Open property</button>{map ? <a className="btn sec sm" href={map} target="_blank" rel="noopener noreferrer" aria-label="See the property in Google Maps, satellite view" title="Google Maps, satellite view" data-map><Icon n="map" s={16} /></a> : null}</div></div></div>
     {removed
       ? <div className="nextstep red"><span className="ic"><Icon n="ban" s={17} /></span><div><b>Do not call: removed from your list</b><small>{c.stop ? tidy(c.stop.why) : 'The property is with AB sales'}. The rule removes every other contact of a property when one says no or becomes a lead.</small></div></div>
       : call
@@ -134,18 +136,17 @@ function RepDetail({ c }: { c: Contact }) {
             {c.phones.map((x, i) => <div key={i} className={`ph-r ${x.st === 'bad' ? 'bad' : ''}`}><div><b>{x.n}</b><small>{x.st === 'bad' ? 'Wrong number' : x.st === 'ok' ? 'Worked before' : 'Not tried yet'}{i === ix ? ', next to call' : ''}</small></div><div className="r">{x.st === 'bad' ? <Pill t="Wrong" cls="red" /> : <CallLink c={c} i={i} className={`btn ${i === ix ? 'pri' : 'sec'} sm`} label={`Call ${x.n}`}><Icon n="call" s={14} />Call</CallLink>}{x.st !== 'bad' && good > 1 ? <button className="btn sec sm" {...on('phbad', `${c.k}|${i}`)} disabled={S.loadingMore} aria-label={`Mark ${x.n} as a wrong number`} title="Only this number is marked wrong; the contact stays in your list">Wrong number</button> : null}</div></div>)}
           </div>
             {c.calling && c.callPh != null && c.phones[c.callPh] ? <div className="oncall"><span className="dotc" /><div><b>Calling {c.phones[c.callPh].n}</b> from {dialer.via}, dialed at {fmtT(c.calling)}. Record the result below when you hang up.</div></div> : null}</div>
-          <div className="dcard"><h3><Icon n="edit" s={16} />Result of the call</h3>
+          <div className="dcard"><h3><Icon n="edit" s={16} />Result of the call<span className="r">{save}</span></h3>
             {groupsOf().filter(([, ks]) => ks.length).map(([t, ks]) => <Fragment key={t}><div className="lbl mt-[6px]">{t}</div><div className="outs">{ks.map(o => <button key={o} className={`ob ${OUT[o].tone}`} {...on('setout', `${c.k}|${o}`)} aria-pressed={dr.out === o}>{o}<small>{OUT[o].hint}</small></button>)}</div></Fragment>)}
             {needsFu ? <><label className="lbl">Call back on <em>*</em></label><div className="flex gap-[8px] items-center flex-wrap"><div className="max-w-[320px] flex-1 min-w-[200px]"><DateField k={'fu:' + c.k} value={dr.fu} onSet={v => setFu(c.k, v)} /></div><input className="fld w-[130px]" type="time" step={300} aria-label="Call back time" id={`fut-${c.k}`} value={dr.fuT || ''} onChange={e => setFuT(c.k, e.target.value)} /></div></> : null}
             <label className="lbl">Notes</label><textarea className="fld min-h-[70px]" id={`note-${c.k}`} key={c.k} {...inp('note.' + c.k)} placeholder="What did they say? Anything the next person should know" defaultValue={dr.note} />
             {dr.out ? <div className="effect"><b>When you save</b><ul>{effectsOf(c, dr.out, fu || dr.fu).map((x, i) => <li key={i}>{tidy(x)}</li>)}</ul></div> : null}
-            <div className="savebar"><span className="sm muted">{dr.out ? '' : 'Pick a result to save.'}{needsFu && !fu ? 'Pick the call back date and time.' : ''}{needsFu && fuPast ? 'The call back must be later than now.' : ''}</span><span className="sp" /><button className="btn pri" {...on('saveout', c.k)} disabled={!(dr.out && fuOk)}><Icon n="check" s={15} />Save and next</button></div></div>
+            <div className="savebar"><span className="sm muted">{why}</span><span className="sp" />{save}</div></div>
         </>}
     <div className="dcard"><h3><Icon n="home" s={16} />The property<span className="r"><StPill s={propStatus(p)} /></span></h3><div className="grid4"><Kv l="Permit" v={p.permit === 'None' ? 'No permit yet' : p.permit} sub={p.permitDate ? fmtD(p.permitDate) : ''} /><Kv l="Construction started" v={p.started} /><Kv l="Area" v={AUDS[p.aud].s} /><Kv l="Owner since" v={p.since ?? "—"} /></div>
       <div className="lbl mt-[12px]">Other contacts at this property</div>{sibs.length ? <div className="octs">{sibs.map(x => <SibRow key={x.k} x={x} u={u} />)}</div> : <p className="sm muted">No other contacts.</p>}</div>
     <div className="dcard"><h3><Icon n="clock" s={16} />History at this property</h3><HistList pk={p.k} /></div>
-    {aud?.offer ? <div className="dcard" data-offer><h3><Icon n="star" s={16} />Offer: {aud.n}</h3><p className="sm m-0 whitespace-pre-wrap">{aud.offer}</p></div> : null}
-    <div className="dcard"><h3><Icon n="file" s={16} />Script: {aud?.script ? aud.n : AUDS[p.aud].n}<span className="r"><button className="btn sec sm" {...on('togscript')}>{S.f.script ? 'Hide' : 'Show'}</button></span></h3>{S.f.script ? <><div className="script">{scriptFor(c, p, u)}</div>{aud?.script ? null : <p className="sm muted mt-[6px]">Draft script. A manager can set the final one in the audience.</p>}</> : <p className="sm muted">The campaign script, with the contact’s name and address filled in.</p>}</div>
+    <div className="dcard"><h3><Icon n="file" s={16} />Script: {AUDS[p.aud].n}<span className="r"><button className="btn sec sm" {...on('togscript')}>{S.f.script ? 'Hide' : 'Show'}</button></span></h3>{S.f.script ? <><div className="script">{scriptFor(c, p, u)}</div><p className="sm muted mt-[6px]">Draft script.</p></> : <p className="sm muted">The campaign script, with the contact’s name and address filled in.</p>}</div>
     <div className="dcard border-dashed"><h3><Icon n="spark" s={16} />With the phone provider <P2Tag /></h3><p className="sm muted">The call is dialed and logged by the provider, so start, end and duration are verified. If the provider gives a transcript, the AI writes the summary, suggests the result and the next step, and schedules the follow-up. The rep only confirms.</p><div className="mt-[8px] flex gap-[8px] flex-wrap"><button className="btn p2 sm" {...on('view', 'p2')}><Icon n="spark" s={14} />See it in Calling and AI</button></div></div>
   </>;
 }
@@ -165,12 +166,11 @@ export function HistList({ pk }: { pk: string }) {
   if (!cl.length && !lead) return <p className="sm muted">No calls yet at this property.</p>;
   return <ul className="tl">
     {lead ? <li className="tg"><span className="d"><Icon n="hand" s={15} /></span><div className="x"><b>{lead.src === 'Inbound' ? 'Inbound call taken by the office' : 'Handed to AB sales'}: {lead.k}</b><br /><span className="muted">{lead.note || ''}</span><time>{fmtDT(lead.at)}</time></div></li> : null}
-    {cl.map(x => <li key={x.id} className={OUT[x.out] ? TL_TONE[OUT[x.out].tone] : ''}><span className="d"><Icon n={OUT[x.out]?.tone === 'b' ? 'vm' : OUT[x.out] && OUT[x.out].group === 'none' ? 'call' : 'msg'} s={15} /></span><div className="x"><b>{nice(C(x.ct).n)}: {x.out}</b> <span className="muted">by {nameOf(x.rep)}, {x.ph}</span>{x.note ? <><br />{x.note}</> : null}<time>{fmtDT(x.at)}</time></div></li>)}
+    {cl.map(x => <li key={x.id} className={OUT[x.out] ? TL_TONE[OUT[x.out].tone] : ''}><span className="d"><Icon n={isTextOut(x.out) ? 'msg' : OUT[x.out]?.tone === 'b' ? 'vm' : OUT[x.out] && OUT[x.out].group === 'none' ? 'call' : 'msg'} s={15} /></span><div className="x"><b>{nice(C(x.ct).n)}: {x.out}</b> <span className="muted">by {nameOf(x.rep)}, {x.ph}</span>{x.note ? <><br />{x.note}</> : null}<time>{fmtDT(x.at)}</time></div></li>)}
   </ul>;
 }
 function scriptFor(c: Contact, p: Property, u: RepKey) {
-  const fn = nice(c.n).split(' ')[0], own = audienceSplit(c).main?.script;
-  if (own) return own.replaceAll('{first_name}', nice(c.firstName || fn)).replaceAll('{rep}', first(u)).replaceAll('{address}', nice(p.addr) || 'your property').replaceAll('{area}', AUDS[p.aud].s);
+  const fn = nice(c.n).split(' ')[0];
   const bg = { pp: 'Pacific Palisades', sm: 'Sunset Mesa', mb: 'Malibu', ad: 'Altadena' }[p.aud];
   return `Hi ${fn}, this is ${first(u)} with Arzuman Brothers. We are a design-build firm rebuilding homes in ${bg} after the January 2025 fires, and we are building in your neighborhood right now.\n\nI am calling about ${nice(p.addr) || "your property"}. ${p.permit === 'Permit Issued' ? 'I saw your permit was issued, congratulations. Do you already have a builder for the construction?' : p.permit === 'Plans Submitted' ? 'I saw your plans are submitted. Where are you in the process?' : 'Have you started planning the rebuild?'}\n\nWe handle everything from plans and permits to construction. Would it help to have someone from our team walk you through how that works and what it could cost?\n\nIf yes: set the result to Interested and note the best time and email.\nIf not now: ask when it would make sense to call back and set a Follow Up.`;
 }

@@ -2,6 +2,7 @@
  * The 7:00 PM summary for management (Calls Made, Connects and New Leads) and each rep's 7:30 AM list,
  * in Pacific time. Here only the content; the schedule and the sending are a workflow in AB's n8n
  * (integrations/n8n/daily-jobs.json), which asks the server for them (POST /api/jobs). Pure. */
+import { PATHS } from '@/lib/state/pages';
 import { audienceSplit } from './audiences';
 import { P, fullAddr } from './data';
 import { TODAY, fmtS, fmtT, fmtWD } from './dates';
@@ -29,7 +30,7 @@ export function summaryMail(to: string[], appUrl: string, day = TODAY): Mail {
     to: to.join(', '),
     subject: `Call Outreach, ${fmtWD(day)}: ${m.calls} calls, ${m.connects} connects, ${m.leads} new leads`,
     html: page(`Daily summary, ${fmtWD(day)}`, table(['Rep', 'Calls Made', 'Connects', 'New Leads'],
-      [...r.reps.map(x => [nameOf(x.rep), x.m.calls, x.m.connects, x.m.leads]), ['Team', m.calls, m.connects, m.leads]], 1), `${appUrl}/mgr/reports`, 'Open Reports'),
+      [...r.reps.map(x => [nameOf(x.rep), x.m.calls, x.m.connects, x.m.leads]), ['Team', m.calls, m.connects, m.leads]], 1), appUrl + PATHS.mgr.reports, 'Open Reports'),
   };
 }
 /** The contacts the rep has to call today, callbacks first. */
@@ -41,5 +42,5 @@ export function listMail(rep: RepKey, to: string, appUrl: string): Mail {
   ]);
   const more = pr && l.length < pr.cap ? ` More arrive in batches during the day, up to ${pr.cap}.` : '';
   const body = l.length ? `<p>${l.length} contact${l.length === 1 ? '' : 's'} to call, ${own.length} of them your callbacks.${more}</p>${table(['Contact', 'Property', 'Phone', 'Why today', 'Audience', 'Last result'], rows)}` : '<p>There are no contacts for you today. Ask your manager to check your campaigns.</p>';
-  return { to, subject: `Your call list, ${fmtWD(TODAY)}: ${l.length} contact${l.length === 1 ? '' : 's'}`, html: page(`Good morning, ${first(rep)}`, body, `${appUrl}/rep/today`, 'Open my list') };
+  return { to, subject: `Your call list, ${fmtWD(TODAY)}: ${l.length} contact${l.length === 1 ? '' : 's'}`, html: page(`Good morning, ${first(rep)}`, body, appUrl + PATHS.rep.today, 'Open my list') };
 }

@@ -13,7 +13,7 @@ describe('catalog: connect and lead', () => {
   });
   it('"counts as a connect" (proposal): every outcome where someone answered', () => {
     expect(DEFAULT_OUTCOMES.filter(([, d]) => d.connect).map(([k]) => k)).toEqual(['Hung Up', 'Undecided', 'Follow Up', 'Working on Plans', 'Interested', 'Not Interested', 'Already Building / Done', 'Do Not Contact']);
-    expect(DEFAULT_OUTCOMES.filter(([, d]) => !d.connect).map(([k]) => k)).toEqual(['Not Contacted', 'Left VM', 'Wrong Number']);
+    expect(DEFAULT_OUTCOMES.filter(([, d]) => !d.connect).map(([k]) => k)).toEqual(['Not Contacted', 'Left VM', 'Text Sent', 'Wrong Number']);
   });
   it('a catalog document without the field (before the migration) gets it from its group', () => {
     setToday(DAY0); load({ props: [], contacts: [] });

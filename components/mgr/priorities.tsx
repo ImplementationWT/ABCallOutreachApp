@@ -3,10 +3,11 @@
  * P1 to P5 with an audience and its share of the day, the total, and the capacity and batch. The changes
  * are kept here until Save assignment rules. Logic: lib/domain/profiles.ts. */
 import { useState } from 'react';
-import { BATCH_MAX, BATCH_MIN, CFG, PRIS, REPS, audName, nameOf, newProfile, pctTotal, profileAuds, profileError, type Priority, type RepProfile } from '@/lib/domain';
+import { AUDIENCES, BATCH_MAX, BATCH_MIN, CFG, PRIS, REPS, audName, nameOf, newProfile, pctTotal, profileAuds, profileError, type Priority, type RepProfile } from '@/lib/domain';
 import { can } from '@/lib/state/auth';
 import { bump, toast } from '@/lib/state/store';
 import { Avatar, Icon } from '@/components/ui';
+import { Select } from '@/components/ui/select';
 
 const saved = (r: string): RepProfile => {
   const p = CFG.reps?.[r], base = newProfile();
@@ -48,7 +49,7 @@ export function RepPriorities() {
     </div>
     {!REPS.length ? <div className="empty">No sales reps yet. Create one in Users.</div> : <div className="am-b">
       <h2 className="rsec">Priorities by rep</h2>
-      <div className="am-scroll"><table className="am-t">
+      <div className={`am-scroll ${REPS.length === 1 ? 'one' : ''}`}><table className="am-t">
         <thead>
           <tr><td className="am-p" />{REPS.map(r => <th key={r} colSpan={2} scope="colgroup" className="am-rep"><span><Avatar k={r} />{nameOf(r)}</span></th>)}</tr>
           <tr className="am-sub"><th className="am-p" scope="col">Priority</th>{REPS.flatMap(r => [<th key={r + 'a'} scope="col" className="am-a">Audience</th>, <th key={r + 'p'} scope="col" className="am-n">Alloc. %</th>])}</tr>
@@ -57,15 +58,17 @@ export function RepPriorities() {
           {PRIS.map((pri, i) => <tr key={pri}>
             <th className="am-p" scope="row"><span className={`am-tag ${pri.toLowerCase()}`}>{pri}</span></th>
             {REPS.flatMap(r => {
-              const p = of(r).priorities[i], auds = profileAuds(r), taken = of(r).priorities.filter((_, j) => j !== i).map(x => x.aud);
+              const p = of(r).priorities[i], auds = profileAuds(r), taken = of(r).priorities.map((x, j) => j === i ? null : x.aud);
               const gone = p.aud && !auds.some(a => a.k === p.aud) ? p.aud : null;
+              // The active audiences the rep cannot have yet: shown, so it is clear why they cannot be picked
+              const out = AUDIENCES.filter(a => a.active && a.k !== gone && !auds.includes(a));
               return [
-                <td key={r + 'a'} className="am-a" data-slot={`${r}|${pri}`}><span className={`selw am-sel ${p.aud ? '' : 'none'}`}>
-                  <select aria-label={`${nameOf(r)}, ${pri}: audience`} value={p.aud ?? ''} disabled={!man} onChange={e => { const v = e.currentTarget.value; slot(r, i, v ? { aud: v } : { aud: null, pct: 0 }); }}>
-                    <option value="">Unassigned</option>
-                    {gone ? <option value={gone}>{audName(gone)} (not in their campaigns)</option> : null}
-                    {auds.map(a => <option key={a.k} value={a.k} disabled={taken.includes(a.k)}>{a.n}</option>)}
-                  </select><Icon n="chd" s={16} /></span></td>,
+                <td key={r + 'a'} className="am-a" data-slot={`${r}|${pri}`}><Select className={`am-sel ${p.aud ? '' : 'none'}`} label={`${nameOf(r)}, ${pri}: audience`} value={p.aud ?? ''} disabled={!man} onChange={v => slot(r, i, v ? { aud: v } : { aud: null, pct: 0 })} opts={[
+                  { v: '', l: 'Unassigned' },
+                  ...(gone ? [{ v: gone, l: audName(gone), hint: 'Not in their campaigns' }] : []),
+                  ...auds.map(a => { const at = taken.indexOf(a.k); return { v: a.k, l: a.n, off: at >= 0, hint: at >= 0 ? `In ${PRIS[at]}` : undefined }; }),
+                  ...out.map(a => ({ v: a.k, l: a.n, off: true, g: 'Add to one of their campaigns first' })),
+                ]} /></td>,
                 <td key={r + 'p'} className="am-n"><label className="am-pct"><input type="number" min={0} max={100} inputMode="numeric" aria-label={`${nameOf(r)}, ${pri}: percentage`} value={p.pct} disabled={!man || !p.aud} onFocus={e => e.currentTarget.select()} onChange={e => slot(r, i, { pct: int(e.currentTarget.value) })} /><span>%</span></label></td>,
               ];
             })}
