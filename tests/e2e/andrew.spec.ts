@@ -2,6 +2,7 @@
  * monday is never called: the jobs only answer what n8n would send. */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createSession, ensureTeamUsers } from '../../lib/db/auth-core';
+import { runMigrations } from '../../lib/db/migrations';
 import { DEMO_TEAM } from '../../lib/domain/demo';
 import { N8N_SECRET, resetUsers, reseed, withDb } from './db';
 import { fixClock } from './targets';
@@ -45,13 +46,12 @@ test('Campaign Management: an audience with AND / OR, its live count, and its sc
   await a.locator('[data-cond="1|0"]').getByLabel('Field').selectOption('permitDate');
   await a.locator('[data-cond="1|0"]').getByLabel('Condition', { exact: true }).selectOption('last');
   await a.locator('[data-cond="1|0"]').getByLabel('Value of Permit date').fill('30');
-  await a.getByRole('button', { name: 'Newest permit first' }).click();
   await a.fill('#audscript', 'Hello {first_name}, {rep} here, about {address}.');
   await a.fill('#audoffer', 'Free plan review');
   await save.click();
   await saved(a, 'Palisades permit holders created');
   expect(await one('audiences', 'A-001')).toMatchObject({
-    n: 'Palisades permit holders', ini: 'Fire Rebuild', active: true, order: ['rank', 'waited', 'permit'], offer: 'Free plan review',
+    n: 'Palisades permit holders', ini: 'Fire Rebuild', active: true, offer: 'Free plan review',
     any: [[{ f: 'zone', op: 'is', v: ['pp'] }, { f: 'permit', op: 'is', v: ['Permit Issued'] }], [{ f: 'permitDate', op: 'last', v: ['30'] }]],
   });
   await expect(a.locator('[data-audience="A-001"]')).toContainText('Permit status is any of Permit Issued; or Permit date in the last (days) 30');
@@ -75,29 +75,46 @@ test('Initiatives can be renamed and added; their audiences follow', async ({ br
   expect((await one('audiences', 'pp'))!.ini).toBe('Fire Rebuild LA');
 });
 
-test('Assignment by rep: not active until the percentages add up to 100%, on the screen and on the server', async ({ browser }) => {
+test('The priorities of each rep: the matrix, what is not valid, discard and save', async ({ browser }) => {
   const a = await page(browser, 'andrew', '/mgr/rules');
-  await a.click('[data-profile=may] [data-act=profedit]');
-  await a.getByLabel('Percentage of Pacific Palisades').fill('50');
-  const on = a.locator('[data-act=profsave][data-v=on]');
-  await expect(on).toBeDisabled();
-  await expect(a.locator('.modal .mf')).toContainText('The percentages add up to 50%, not 100%');
-  await a.getByLabel('Percentage of Palisades permit holders').fill('50');
-  await expect(a.locator('[data-pcttotal]')).toHaveText('100%');
-  await a.fill('#profcap', '60'); await a.fill('#profbatch', '25');
-  await on.click();
-  await saved(a, 'Percentages of Maya Torres active');
-  await expect(a.locator('[data-profile=may]')).toContainText('Active');
-  const r = (await one('rules', 'default'))!;
-  expect(r.reps.may).toEqual({ cap: 60, batch: 25, pct: { pp: 50, sm: 0, 'A-001': 50 }, on: true });
-  const bad = await a.request.post('/api/state', { data: { changes: { rules: { upsert: [{ ...r, reps: { may: { ...r.reps.may, pct: { pp: 60 } } } }] } } } });
-  expect([bad.status(), (await bad.json()).error]).toEqual([400, 'The percentages add up to 60%, not 100%']);
-  const worse = await a.request.post('/api/state', { data: { changes: { audiences: { upsert: [{ _id: 'A-009', n: 'x', ini: 'y', any: [[{ f: 'nope', op: 'is', v: ['1'] }]], order: [], active: true, pos: 9 }] } } } });
+  const aud = (p: string) => a.getByLabel(`Maya Torres, ${p}: audience`), pct = (p: string) => a.getByLabel(`Maya Torres, ${p}: percentage`);
+  const save = a.locator('[data-act=amsave]'), discard = a.locator('[data-act=amdiscard]'), total = a.locator('[data-total=may]');
+  await expect(a.locator('.am-rep')).toHaveText([/Maya Torres/, /Daniel Brooks/, /Priya Shah/]);
+  await expect(a.locator('.am-tag')).toHaveText(['P1', 'P2', 'P3', 'P4', 'P5']);
+  await expect(total).toContainText('100%'); await expect(total).toContainText('Valid allocation');
+  await expect(a.locator('[data-am-all]')).toHaveText('All allocations total 100%');
+  await expect(save).toBeDisabled(); await expect(discard).toBeDisabled();
+  // only the audiences of her campaigns, none twice; an unassigned priority takes no percentage
+  await expect(aud('P3').locator('option')).toHaveText(['Unassigned', 'Pacific Palisades', 'Sunset Mesa', 'Palisades permit holders']);
+  await expect(aud('P3').locator('option', { hasText: 'Sunset Mesa' })).toBeDisabled();
+  await expect(pct('P3')).toBeDisabled();
+  await pct('P1').fill('50');
+  await expect(total).toContainText('Total is 90%, it must be 100%');
+  await expect(a.locator('[data-am-all]')).toHaveText('1 rep without a valid allocation');
+  await expect(save).toBeDisabled();
+  await discard.click();
+  await expect(pct('P1')).toHaveValue('60'); await expect(discard).toBeDisabled();
+  await aud('P1').selectOption(''); // unassigned goes back to 0%
+  await expect(pct('P1')).toHaveValue('0');
+  await aud('P1').selectOption('A-001'); await pct('P1').fill('50');
+  await aud('P2').selectOption('pp'); await pct('P2').fill('50');
+  await a.getByLabel('Maya Torres: daily capacity').fill('60'); await a.getByLabel('Maya Torres: batch').fill('25');
+  await save.click();
+  await saved(a, 'Assignment rules saved for Maya Torres');
+  const r = (await one('rules', 'default'))!, none = { aud: null, pct: 0 };
+  expect(r.reps.may).toEqual({ cap: 60, batch: 25, priorities: [{ aud: 'A-001', pct: 50 }, { aud: 'pp', pct: 50 }, none, none, none], on: true });
+  // the server checks the same
+  const post = async (priorities: unknown[]) => { const x = await a.request.post('/api/state', { data: { changes: { rules: { upsert: [{ ...r, reps: { ...r.reps, may: { ...r.reps.may, priorities } } }] } } } }); return [x.status(), (await x.json()).error]; };
+  expect(await post([{ aud: 'pp', pct: 60 }, none, none, none, none])).toEqual([400, 'Total is 60%, it must be 100%']);
+  expect((await post([{ aud: 'pp', pct: 60 }, { aud: 'pp', pct: 40 }, none, none, none]))[0]).toBe(400);
+  expect((await post([{ aud: 'pp', pct: 60 }, { aud: null, pct: 40 }, none, none, none]))[0]).toBe(400);
+  expect((await post([{ aud: 'ad', pct: 100 }, none, none, none, none]))[0]).toBe(400); // not in her campaigns
+  const worse = await a.request.post('/api/state', { data: { changes: { audiences: { upsert: [{ _id: 'A-009', n: 'x', ini: 'y', any: [[{ f: 'nope', op: 'is', v: ['1'] }]], active: true, pos: 9 }] } } } });
   expect(worse.status()).toBe(400);
 });
 
 test('The rep: main audience and the others, offer and script, and one wrong number without losing the contact', async ({ browser }) => {
-  // the morning again, now with Maya's percentages
+  // the morning again, now with Maya's new priorities
   await withDb(async db => { for (const c of ['workdays', 'reservations', 'property_locks']) await db.collection(c).deleteMany({ date: DAY }); });
   const m = await page(browser, 'maya', '/rep/today');
   await m.click('[data-act=startday]');
@@ -106,6 +123,10 @@ test('The rep: main audience and the others, offer and script, and one wrong num
   expect(new Set(list.map(x => x.aud).filter(Boolean))).toEqual(new Set(['pp', 'A-001']));
   const laura = (await withDb(db => db.collection('contacts').findOne({ n: 'Laura Whitfield' })))!, id = String(laura._id);
   expect(list[0].ct).toBe(id); // her own follow-up first
+  await expect(m.locator(`.qi[data-hl="${id}"]`)).toContainText('Your follow-up');
+  const cold = list.filter(x => x.pri).map(x => x.pri);
+  expect(cold.length).toBeGreaterThan(0);
+  expect(await m.locator('.qi .pr.p1').count()).toBeGreaterThan(0);
   await m.click(`.qi[data-hl="${id}"]`);
   await expect(m.locator('.wdet')).toContainText('Also in Palisades permit holders');
   await m.locator(`[data-act=phbad][data-v="${id}|0"]`).click();
@@ -167,6 +188,26 @@ test('Waiting time of a call result, and the daily emails', async ({ browser, pl
   const l = (await job('lists')).body;
   expect(l.emails.map((x: { to: string }) => x.to)).toEqual(['maya@example.com']);
   expect(l.note).toMatch(/Without an email/);
+});
+
+test('A rep without priorities only has callbacks, and the matrix says so; a viewer cannot change it', async ({ browser }) => {
+  await withDb(async db => { await db.collection('rules').updateOne({ _id: 'default' as never }, { $unset: { 'reps.pri': '' } }); await db.collection('users').updateOne({ _id: 'daniel' as never }, { $set: { role: 'viewer', perms: ['mgr.view', 'prp.view'] } }); });
+  const a = await page(browser, 'andrew', '/mgr/rules');
+  await expect(a.locator('[data-total=pri]')).toContainText('Set this rep’s priorities to start allocating');
+  const v = await page(browser, 'daniel', '/mgr/rules');
+  await expect(v.getByLabel('Maya Torres, P1: audience')).toBeDisabled();
+  await expect(v.locator('[data-act=amsave]')).toHaveCount(0);
+});
+
+test('The migration turns percentages by audience into P1 to P5, once', async () => {
+  await withDb(async db => {
+    await db.collection('rules').updateOne({ _id: 'default' as never }, { $set: { 'reps.pri': { cap: 120, batch: 30, pct: { ad: 30, mb: 70 }, on: true } } });
+    await db.collection('migrations').deleteOne({ _id: '2026-12-rep-priorities' as never });
+    const r = (await runMigrations(db)).find(x => x.name === '2026-12-rep-priorities')!;
+    expect(r.result).toBe('pri: P1 mb 70%, P2 ad 30%, P3 unassigned, P4 unassigned, P5 unassigned, active');
+    expect((await db.collection('rules').findOne({ _id: 'default' as never }))!.reps.pri).toMatchObject({ cap: 120, on: true, priorities: [{ aud: 'mb', pct: 70 }, { aud: 'ad', pct: 30 }, { aud: null, pct: 0 }, { aud: null, pct: 0 }, { aud: null, pct: 0 }] });
+    expect((await runMigrations(db)).every(x => x.skipped)).toBe(true);
+  });
 });
 
 test('A contact found in monday keeps its mark when a manager edits it', async ({ browser }) => {

@@ -2,7 +2,7 @@
  * `it.fails` = criterion not met today (see c-outcomes.test.ts). The server-side parts (lock,
  * idempotent morning run, concurrent requests) are in tests/e2e/sprint18.spec.ts. */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { C, CFG, DAY, P, reassignOpen, dupCheck, elig, endDay, freeGroups, listOf, openOf, priOf, requestMore, saveOutcome, setToday, startAlloc, startNewDay, demoN, type RepKey } from '../../lib/domain';
+import { C, CFG, DAY, P, reassignOpen, dupCheck, elig, endDay, freeGroups, listOf, openOf, requestMore, saveOutcome, setToday, startAlloc, startNewDay, demoN, type RepKey } from '../../lib/domain';
 import { DAY0, TODAY0, ct, load, prop, started } from './fixture';
 import { queueSort } from '../../lib/state/rep';
 import { S } from '../../lib/state/store';
@@ -51,45 +51,18 @@ describe('B1 callable pool', () => {
 });
 
 describe('B2 priority', () => {
-  it('P1 before P2 before P3, P4, P5 (rank of the best contact in the household)', () => {
+  it('their own callbacks first, then never called, then the oldest attempt; nothing depends on the permit or the last result', () => {
+    const at = (d: string) => ({ lastAt: `2026-10-${d}T10:00`, nextAt: '2026-10-29', att: 1 });
     load({
-      props: [prop('P-5', 'pp'), prop('P-4', 'pp'), prop('P-3', 'pp'), prop('P-2', 'pp', { permit: 'Permit Issued' }), prop('P-1', 'pp')],
-      contacts: [ct('C-5', 'P-5'), ct('C-4', 'P-4', { out: 'Left VM', lastAt: '2026-10-20T10:00', nextAt: '2026-10-25', att: 1 }),
-        ct('C-3', 'P-3', { out: 'Undecided', lastAt: '2026-10-10T10:00', nextAt: '2026-10-20', att: 1, rep: 'may' }),
-        ct('C-2', 'P-2'), ct('C-1', 'P-1', { out: 'Follow Up', lastAt: '2026-10-28T10:00', nextAt: TODAY0, att: 1, rep: 'may' })],
-      workdays: started(),
-    });
-    expect(['C-1', 'C-2', 'C-3', 'C-4', 'C-5'].map(k => priOf(C(k)))).toEqual(['P1', 'P2', 'P3', 'P4', 'P5']);
-    expect(freeGroups('may').map(g => g.cs[0].k)).toEqual(['C-1', 'C-2', 'C-3', 'C-4', 'C-5']);
-  });
-  it('agreed rule: no category shares (there is no share setting to apply)', () => {
-    expect(CFG).not.toHaveProperty('shares');
-  });
-  /* 3 properties of each priority, mixed in the data; P1 and P3 are Maya's own (follow-up, undecided) */
-  const mixed = (first: number) => {
-    const pri: Record<string, Partial<Parameters<typeof ct>[2]>> = {
-      P1: { out: 'Follow Up', lastAt: '2026-10-28T10:00', nextAt: TODAY0, att: 1, rep: 'may' },
-      P3: { out: 'Undecided', lastAt: '2026-10-10T10:00', nextAt: '2026-10-20', att: 1, rep: 'may' },
-      P4: { out: 'Left VM', lastAt: '2026-10-20T10:00', nextAt: '2026-10-25', att: 1 },
-      P5: {},
-    };
-    const kinds = ['P5', 'P4', 'P2', 'P3', 'P1', 'P5', 'P2', 'P4', 'P1', 'P3', 'P2', 'P5', 'P3', 'P1', 'P4'];
-    load({
-      props: kinds.map((k, i) => prop(`P-${i + 1}`, 'pp', k === 'P2' ? { permit: 'Permit Issued' } : {})),
-      contacts: kinds.map((k, i) => ct(`C-${i + 1}`, `P-${i + 1}`, k === 'P2' ? {} : pri[k])),
+      props: [prop('P-6', 'pp', { permit: 'Permit Issued' }), prop('P-5', 'pp'), prop('P-4', 'pp'), prop('P-3', 'pp'), prop('P-2', 'pp'), prop('P-1', 'pp')],
+      contacts: [ct('C-6', 'P-6', { out: 'Left VM', ...at('25') }), ct('C-5', 'P-5', { out: 'Hung Up', ...at('20') }), ct('C-4', 'P-4', { out: 'Left VM', ...at('10') }), ct('C-3', 'P-3'),
+        ct('C-2', 'P-2', { out: 'Undecided', ...at('05'), rep: 'may' }), ct('C-1', 'P-1', { out: 'Follow Up', ...at('28'), nextAt: TODAY0, rep: 'may' })],
       campaigns: [{ _id: 'C-T-A', status: 'active', auds: ['pp'], reps: ['may'], goal: 1, pos: 0 }],
-      rules: { first, scale: 1 },
     });
+    expect(freeGroups('may').map(g => g.cs[0].k)).toEqual(['C-1', 'C-2', 'C-3', 'C-4', 'C-5', 'C-6']);
     startNewDay();
-  };
-  it('agreed rule: the rep\'s list is in strict P1 to P5 order (the queue the rep works, by property)', () => {
-    mixed(15);
     S.user = 'may';
-    expect(openOf('may').sort(queueSort).map(c => priOf(c))).toEqual(['P1', 'P1', 'P1', 'P2', 'P2', 'P2', 'P3', 'P3', 'P3', 'P4', 'P4', 'P4', 'P5', 'P5', 'P5']);
-  });
-  it('agreed rule: when the daily volume is short, the allocation still picks strictly by priority (own P1 first, own P3 after every P2)', () => {
-    mixed(6); // room for 6: strict order would be the 3 P1 and the 3 P2
-    expect(listOf('may').map(c => priOf(c)).sort()).toEqual(['P1', 'P1', 'P1', 'P2', 'P2', 'P2']);
+    expect(openOf('may').sort(queueSort).map(c => c.k)).toEqual(['C-1', 'C-2', 'C-3', 'C-4', 'C-5', 'C-6']);
   });
   it('documents the batch size rounding: max(1, round(n * scale))', () => {
     load({ props: [], contacts: [] });
@@ -232,9 +205,8 @@ describe('B8 request more', () => {
     households(20);
     startNewDay();
     for (const c of openOf('may')) saveOutcome(c.k, 'may', 'Left VM', '');
-    const r = requestMore('may');
-    expect(r.ok).toBe(true);
-    expect(r.n).toBeGreaterThanOrEqual(demoN(CFG.more));
+    CFG.reps!.may.cap = 30; // 15 in the morning, room for 15 more
+    expect(requestMore('may')).toEqual({ ok: true, n: 15 });
     expect(dupCheck()).toBe(0);
   });
   it('empty pool: ok with 0 (the screen then says "No more eligible contacts in your campaign today")', () => {

@@ -205,7 +205,7 @@ test.describe('A. Rep Workspace', () => {
     await p.locator('[data-act=calpick][data-v="2026-11-03"]', { hasNotText: 'Tomorrow' }).click();
     await p.locator(`#fut-${ck}`).fill('10:30');
     await expect(save).toBeEnabled();
-    await expect(p.locator('.effect')).toContainText('Comes back to you (P1) on Tue, Nov 3 at 10:30 AM');
+    await expect(p.locator('.effect')).toContainText('Comes back to you on Tue, Nov 3 at 10:30 AM');
     const note = 'Long note. '.repeat(200).trim();
     await p.locator(`#note-${ck}`).fill(note);
     await save.click();

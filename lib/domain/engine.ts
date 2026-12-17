@@ -2,15 +2,15 @@
  * Also holds pastCall/nextFor (from PROPERTIES AND CONTACTS), effectsOf/saveOutcome and dupCheck
  * (from OUTREACH MANAGER), so the domain has no DOM and no import cycles.
  */
-import { audBy, byOrder, inAudience, type Audience } from './audiences';
+import { audBy, inAudience, type Audience } from './audiences';
 import { audsOf, campsOf } from './campaigns';
-import { OUT, OUTK, PRANK, ST_RANK, isLeadOut, isNoOut, type Pri, type Status } from './catalogs';
+import { OUT, OUTK, PRIS, ST_RANK, isLeadOut, isNoOut, type Pri, type Status } from './catalogs';
 import { C, CALLS, CTS, LEADS, P, SEQ, ctsOf, samePhone, slotsOf, syncLog, type Call, type Contact, type Property } from './data';
 import { Dx, T0, TODAY, addBiz, addDays, fmtD, fmtS, fmtT, fmtWD, getClock, iso, isoT, nowT } from './dates';
 import { REPS, nameOf, type PersonKey, type RepKey } from './people';
 import { normalizePhone } from './phone';
-import { profileOf } from './profiles';
-import { CFG, demoN } from './rules';
+import { profileOf, shares, slotsFor } from './profiles';
+import { CFG } from './rules';
 
 /* Past call: writes the log and the contact state */
 export function pastCall(c: Contact, rep: PersonKey, at: string, out: string, note = '') {
@@ -88,14 +88,7 @@ export function reactivate(c: Contact) {
   c.react = c.att;
 }
 export const isFinal = (c: Contact) => !!c.out && !!OUT[c.out]?.final;
-export function priOf(c: Contact): Pri {
-  const p = P(c.prop);
-  const pri = c.out ? OUT[c.out]?.pri : null;
-  if (pri === 'P1') return 'P1';
-  if (p.permit === 'Permit Issued') return 'P2';
-  return pri || 'P5';
-}
-export type Elig = { ok: boolean; k: string; why: string; tone: string; pri?: Pri };
+export type Elig = { ok: boolean; k: string; why: string; tone: string };
 /* The eligibility rules from Andrew's design, checked in order */
 export function elig(c: Contact, ignoreRes?: boolean): Elig {
   const p = P(c.prop);
@@ -114,8 +107,8 @@ export function elig(c: Contact, ignoreRes?: boolean): Elig {
   if (!callable(c)) return { ok: false, k: 'hold', why: 'On hold: needs a new number', tone: 'amber' };
   if (onHold(c)) return { ok: false, k: 'max', why: `On hold: ${c.att} attempts (max ${CFG.maxAtt})`, tone: 'amber' };
   if (c.nextAt && c.nextAt > TODAY) return { ok: false, k: 'due', why: 'Not due until ' + fmtWD(c.nextAt), tone: '' };
-  if (!ignoreRes && c.res && c.res.date === TODAY) return { ok: true, k: 'res', why: 'Reserved for ' + nameOf(c.res.rep) + ' today', tone: 'blue', pri: priOf(c) };
-  return { ok: true, k: 'pool', why: 'Eligible today', tone: 'green', pri: priOf(c) };
+  if (!ignoreRes && c.res && c.res.date === TODAY) return { ok: true, k: 'res', why: 'Reserved for ' + nameOf(c.res.rep) + ' today', tone: 'blue' };
+  return { ok: true, k: 'pool', why: 'Eligible today', tone: 'green' };
 }
 /** How many people match each audience, and how many of them can be called today (reserved included). */
 export function countAudiences(list: Pick<Audience, 'k' | 'any'>[]): Record<string, { all: number; ok: number }> {
@@ -138,8 +131,9 @@ export function propStatus(p: Property): Status {
   }
   return best;
 }
-/** aud: the audience the group is taken from (reps with percentages). */
-type Group = { p: Property; cs: Contact[]; own: PersonKey | null; best: number; aud?: string };
+/** best: 0 a callback with a date, 1 another contact that comes back to its rep, 2 the rest.
+ * pri and aud: the rep's priority the group is taken from, and its audience. */
+export type Group = { p: Property; cs: Contact[]; own: PersonKey | null; best: number; pri?: Pri; aud?: string };
 /* Filters do not change while contacts are being given out, so each contact is matched once per run. */
 let matched: Map<string, boolean> | null = null;
 /* The free groups of each rep in this run: while contacts are being given out they can only be taken. */
@@ -156,26 +150,30 @@ function once<T>(fn: () => T): T {
   matched = new Map(); runGroups = new Map();
   try { return fn(); } finally { matched = null; runGroups = null; }
 }
-/** The audiences a rep takes contacts from: their active campaigns', and with an active profile only
- * the ones with a share above 0%. */
-export function openAuds(rep: RepKey): string[] {
-  const pr = profileOf(rep), keys = [...audsOf(rep)];
-  return pr ? keys.filter(k => pr.pct[k] > 0) : keys;
-}
-/* Within a priority, the property that waited longest goes first (never called counts as oldest) */
-const waited = (g: Group) => Math.min(...g.cs.map(c => c.lastAt ? Dx(c.lastAt).getTime() : 0));
-export const ownerOf = (c: Contact) => (priOf(c) === 'P1' || priOf(c) === 'P3') && c.rep ? c.rep : null;
-/* Free groups (one property, all its eligible contacts) a rep can take: the contacts of every active
- * campaign of the rep together (each contact once, even if it is in two campaigns), plus their own
- * follow-ups and undecided contacts wherever they are. */
+/** The priorities a rep can take contacts from: assigned, above 0% and with their audience in one of
+ * the rep's active campaigns. */
+const openSlots = (rep: RepKey) => { const a = audsOf(rep); return slotsFor(rep).filter(s => a.has(s.aud)); };
+/* The order inside a priority (Andrew's rule, the same for all): never called first, then the oldest
+ * call attempt. A property goes where its best contact does. */
+const called = (c: Contact) => c.lastAt ? Dx(c.lastAt).getTime() : 0;
+const waited = (g: Group) => Math.min(...g.cs.map(called));
+/** The rep a contact comes back to: the last result says so (`sameRep` in the catalog: Follow Up and Undecided). */
+export const ownerOf = (c: Contact) => c.out && OUT[c.out]?.sameRep && c.rep ? c.rep : null;
+const bestOf = (c: Contact) => !ownerOf(c) ? 2 : OUT[c.out!].needsFollowUp ? 0 : 1;
+/** Where a contact of the rep's list goes: 0 their callbacks, 1 to 5 the priority it came from, 6 neither
+ * (given by hand, or before the priorities). */
+export const callRank = (c: Contact, rep: RepKey) => ownerOf(c) === rep ? 0 : c.res?.pri ? PRIS.indexOf(c.res.pri) + 1 : 6;
+/* Free groups (one property, all its eligible contacts) a rep can take: the contacts of the audiences in
+ * their priorities, plus their own follow-ups and undecided contacts wherever they are. */
 export function freeGroups(rep: RepKey): Group[] {
-  if (!runGroups) return findGroups(rep);
+  const find = () => findGroups(rep, openSlots(rep).map(s => s.aud));
+  if (!runGroups) return find();
   const had = runGroups.get(rep);
   let resort = false;
-  const now = !had ? findGroups(rep) : had.filter(g => {
+  const now = !had ? find() : had.filter(g => {
     const cs = g.cs.filter(c => c.res?.date !== TODAY && !ownerBusy(c) && !phoneBusy(c));
     if (!cs.length || ctsOf(g.p.k).some(c => c.res?.date === TODAY && c.res.rep !== rep)) return false;
-    if (cs.length < g.cs.length) { g.cs = cs; g.own = cs.some(c => ownerOf(c) === rep) ? rep : null; g.best = Math.min(...cs.map(c => PRANK[priOf(c)])); resort = true; }
+    if (cs.length < g.cs.length) { g.cs = cs; g.own = cs.some(c => ownerOf(c) === rep) ? rep : null; g.best = Math.min(...cs.map(bestOf)); resort = true; }
     return true;
   });
   if (resort) now.sort(byPriority);
@@ -183,19 +181,19 @@ export function freeGroups(rep: RepKey): Group[] {
   return now;
 }
 const byPriority = (a: Group, b: Group) => a.best - b.best || waited(a) - waited(b) || a.p.k.localeCompare(b.p.k);
-function findGroups(rep: RepKey): Group[] {
-  const auds = openAuds(rep);
+/** The free groups of a rep in some audiences. `ownedBy`: who a contact comes back to. */
+export function findGroups(rep: RepKey, auds: string[], ownedBy: (c: Contact) => PersonKey | null = ownerOf): Group[] {
   const gs: Record<string, Group> = {};
   for (const c of CTS) {
     const e = elig(c);
     if (!e.ok || e.k === 'res' || ownerBusy(c) || phoneBusy(c) || phoneLocks(c).some(k => PLOCK[k] && PLOCK[k] !== rep)) continue;
     const p = P(c.prop);
-    const own = ownerOf(c);
+    const own = ownedBy(c);
     if (own !== rep && !auds.some(k => isIn(k, c))) continue;
     const g = gs[p.k] || (gs[p.k] = { p, cs: [], own: null, best: 9 });
     g.cs.push(c);
     if (own) g.own = own;
-    g.best = Math.min(g.best, PRANK[e.pri!]);
+    g.best = Math.min(g.best, bestOf(c));
   }
   /* If a sibling is reserved already, the property stays with that rep */
   return Object.values(gs).filter(g => {
@@ -206,67 +204,84 @@ function findGroups(rep: RepKey): Group[] {
 }
 export function reserve(g: Group, rep: RepKey) {
   const d = DAY[rep];
-  for (const c of g.cs) { if (ownerBusy(c) || phoneBusy(c)) continue; c.res = { rep, date: TODAY, ...(g.aud ? { aud: g.aud } : {}) }; if (!d.list.includes(c.k)) d.list.push(c.k); }
+  // The callback before the rest of its property
+  for (const c of g.cs.slice().sort((a, b) => bestOf(a) - bestOf(b) || called(a) - called(b))) {
+    if (ownerBusy(c) || phoneBusy(c)) continue;
+    // With a callback come the other contacts of its property: each one counts in its own priority
+    const from = g.aud ? g : g.own && !ownerOf(c) ? openSlots(rep).find(s => isIn(s.aud, c)) : undefined;
+    c.res = { rep, date: TODAY, ...(from?.aud ? { aud: from.aud, pri: from.pri } : {}) };
+    if (!d.list.includes(c.k)) d.list.push(c.k);
+  }
 }
 export const load = (rep: RepKey) => DAY[rep].list.length;
-/** The next property for a rep. Without a profile, the best one in strict P1 to P5 order. With an
- * active profile: their own callbacks and undecided contacts first; then the audience that is furthest
- * behind its percentage today, and inside it the first one in the audience's order. An audience with
- * nothing left is skipped, so its share goes to the rep's other audiences, in proportion. */
+/** The next property for a rep: their callbacks first, then the priority that is furthest behind its
+ * percentage of the day. What a priority without contacts cannot fill goes to the others in order: P1
+ * first, then P2, and so on. Never one at 0% or unassigned. A rep without priorities only gets callbacks. */
 export function nextGroup(rep: RepKey): Group | null {
-  const pr = profileOf(rep), gs = freeGroups(rep);
-  if (!pr) return gs[0] ?? null;
-  const own = gs.find(g => g.own === rep);
+  const gs = freeGroups(rep), own = gs.find(g => g.own === rep);
   if (own) return own;
-  const got: Record<string, number> = {};
-  for (const k of DAY[rep].list) { const a = C(k)?.res?.aud; if (a) got[a] = (got[a] || 0) + 1; }
-  const behind = (k: string) => ((got[k] || 0) + 0.5) / pr.pct[k];
-  for (const k of openAuds(rep).sort((a, b) => behind(a) - behind(b))) {
-    const l = gs.filter(g => g.cs.some(c => isIn(k, c)));
-    const first = byOrder(audBy(k)!.order);
-    if (l.length) return { ...l.reduce((a, b) => first(b, a) < 0 ? b : a), aud: k };
+  const all = slotsFor(rep), open = openSlots(rep);
+  if (!open.length) return null;
+  const got = Object.fromEntries(all.map(s => [s.aud, 0]));
+  for (const k of DAY[rep].list) { const a = C(k)?.res?.aud; if (a && a in got) got[a]++; }
+  const n = Object.values(got).reduce((a, b) => a + b, 0) + 1;
+  const due = Object.fromEntries(shares(all.map(s => s.pct), n).map((x, i) => [all[i].aud, x]));
+  const behind = open.filter(s => due[s.aud] > got[s.aud]).sort((a, b) => (due[b.aud] - got[b.aud]) - (due[a.aud] - got[a.aud]));
+  for (const s of [...behind, ...open]) {
+    let best: Group | null = null, at = Infinity;
+    for (const g of gs) {
+      const cs = g.cs.filter(c => isIn(s.aud, c));
+      if (!cs.length) continue;
+      const w = Math.min(...cs.map(called));
+      if (w < at || (w === at && g.p.k.localeCompare(best!.p.k) < 0)) { best = g; at = w; }
+    }
+    if (best) return { ...best, aud: s.aud, pri: s.pri };
   }
   return null;
 }
-/** Whether a rep can still take `g`. With a profile: the own callbacks always (they count in the
- * capacity but can pass it), the rest while the batch and the day's capacity have room. */
-function fits(rep: RepKey, g: Group, before: number, want: number) {
+/** Whether a rep can still take `g`: the callbacks always (they count in the capacity but can pass it),
+ * the rest while the batch and the day's capacity have room. */
+function fits(rep: RepKey, g: Group, before: number) {
   const pr = profileOf(rep);
-  return pr ? g.own === rep || (load(rep) - before < pr.batch && load(rep) < pr.cap) : load(rep) - before < want;
+  return g.own === rep || (!!pr && load(rep) - before < pr.batch && load(rep) < pr.cap);
+}
+/** The delivery in the order it is called: callbacks, then P1 to P5. A property stays together. */
+function inOrder(rep: RepKey, before: number) {
+  const l = DAY[rep].list, added = l.slice(before), rank: Record<string, number> = {};
+  for (const k of added) { const c = C(k); rank[c.prop] = Math.min(rank[c.prop] ?? 9, callRank(c, rep)); }
+  DAY[rep].list = [...l.slice(0, before), ...added.sort((a, b) => rank[C(a).prop] - rank[C(b).prop])];
 }
 /** Gives a rep their next delivery. Returns how many contacts were added. */
-function deliver(rep: RepKey, want: number) {
+function deliver(rep: RepKey) {
   const before = load(rep);
   once(() => {
     for (;;) {
       const g = nextGroup(rep);
-      if (!g || !fits(rep, g, before, want)) return;
+      if (!g || !fits(rep, g, before)) return;
       const was = load(rep);
       reserve(g, rep);
       if (load(rep) === was) return;
     }
   });
+  inOrder(rep, before);
   return load(rep) - before;
 }
-/* Morning allocation: strict priority, each group to whoever has the lowest load (own groups only to their rep) */
+/* Morning allocation: the first batch of every rep, in turns (lowest load first), so two reps with the
+ * same audience share it. */
 /** `at`: when it ran (the seeded demo day keeps the artifact's 7:00 AM; the app passes the real time). */
 export function morningAlloc(at = fmtT(nowT())) {
   const reps = REPS.filter(r => DAY[r].st !== 'off' && campsOf(r).length);
-  const cap = demoN(CFG.first);
-  // Strict priority (P1 to P5), also when the daily volume runs out: each rep takes, in turn (lowest
-  // load first), the best group of their own pool. Their own follow-ups come first because they are
-  // P1; their own undecided (P3) wait behind every P2 (freeGroups is sorted by priority).
-  // A rep with an active profile takes their own mix instead (nextGroup), up to their first batch.
   const full = new Set<RepKey>();
   once(() => {
     for (;;) {
       const r = reps.filter(x => !full.has(x)).sort((a, b) => load(a) - load(b) || reps.indexOf(a) - reps.indexOf(b))[0];
       if (!r) return;
       const g = nextGroup(r), was = load(r);
-      if (g && fits(r, g, 0, cap)) reserve(g, r);
+      if (g && fits(r, g, 0)) reserve(g, r);
       if (load(r) === was) full.add(r);
     }
   });
+  for (const r of reps) inOrder(r, 0);
   for (const r of REPS) DAY[r].batches.push({ at, n: DAY[r].list.length, k: 'Morning allocation' });
 }
 /** A day with no workdays yet (the first load of the day): the morning allocation for the active campaigns. */
@@ -274,13 +289,14 @@ export function startNewDay() {
   resetDays();
   morningAlloc();
 }
-/** Why a rep has no contacts today, or null: they are in no active campaign, today's allocation has
- * not run yet, or their campaigns' pool is empty. */
-export function emptyReason(rep: RepKey): { k: 'nocamp' | 'notyet' | 'empty'; t: string; d: string } | null {
+/** Why a rep has no contacts today, or null: they are in no active campaign, their priorities are not
+ * set, today's allocation has not run yet, or the pool of their audiences is empty. */
+export function emptyReason(rep: RepKey): { k: 'nocamp' | 'noprio' | 'notyet' | 'empty'; t: string; d: string } | null {
   if (DAY[rep].list.length) return null;
   if (!campsOf(rep).length) return { k: 'nocamp', t: 'No active campaigns', d: 'You are not in any active campaign, so the allocation has nothing for you. Ask Andrew to add you to a campaign; your follow-ups wait for you.' };
+  if (!profileOf(rep)) return { k: 'noprio', t: 'Your priorities are not set yet', d: 'You only get your callbacks until Andrew sets your priorities in Global Assignment Rules.' };
   if (!DAY[rep].batches.some(b => b.k === 'Morning allocation')) return { k: 'notyet', t: 'Today’s allocation has not run yet', d: 'It runs the first time someone opens the app today. Reload the page in a moment.' };
-  return { k: 'empty', t: 'No eligible contacts left in your campaigns', d: 'Every contact of your active campaigns is reserved, waiting for its date, on hold or closed. Ask Andrew to add audiences or a campaign.' };
+  return { k: 'empty', t: 'No eligible contacts left in your campaigns', d: 'Every contact of your priorities is reserved, waiting for its date, on hold or closed. Ask Andrew to add an audience to your priorities.' };
 }
 export const listOf = (rep: RepKey) => DAY[rep].list.map(C);
 /** A follow-up set for later today, whose time has come: the contact is to call again today. */
@@ -290,8 +306,7 @@ export const docOf = (rep: RepKey) => listOf(rep).filter(c => DAY[rep].done[c.k]
 export function requestMore(rep: RepKey) {
   const left = openOf(rep).length;
   if (left) return { ok: false, n: left };
-  const want = demoN(CFG.more);
-  const got = deliver(rep, want), pr = profileOf(rep);
+  const got = deliver(rep), pr = profileOf(rep);
   DAY[rep].batches.push({ at: fmtT(nowT()), n: got, k: 'Requested more' });
   // Nothing left because the day's capacity is used, not because the pool is empty
   return { ok: true, n: got, ...(!got && pr && load(rep) >= pr.cap ? { cap: pr.cap } : {}) };
@@ -303,26 +318,27 @@ export function startDay(rep: RepKey) {
 }
 /** Start Workday: the day starts and, if the rep has nothing to call (the morning allocation gave
  * them nothing, e.g. the campaign was created later), they get the first daily batch now: their own
- * follow-ups first, then the rest in priority order. Returns how many contacts were added. */
+ * follow-ups first, then their priorities. Returns how many contacts were added. */
 export function startAlloc(rep: RepKey) {
   startDay(rep);
   if (openOf(rep).length) return 0;
-  // The same order as the morning run
-  const n = deliver(rep, demoN(CFG.first));
+  const n = deliver(rep);
   if (n) DAY[rep].batches.push({ at: fmtT(nowT()), n, k: 'Start of workday' });
   return n;
 }
 /** Reassign: up to `n` contacts not called yet move from one rep to another, with their whole
  * property; their pending follow-ups move to the new rep too. Returns how many moved. */
 export function reassignOpen(from: RepKey, to: RepKey, n: number) {
-  const open = openOf(from).sort((a, b) => PRANK[priOf(b)] - PRANK[priOf(a)]);
+  const open = openOf(from).sort((a, b) => callRank(b, from) - callRank(a, from));
+  // The audience stays; the priority is the one the new rep has for it
+  const pri = (aud?: string) => slotsFor(to).find(s => s.aud === aud)?.pri;
   let moved = 0;
   for (const c of open) {
     if (moved >= n) break;
     if (!DAY[from].list.includes(c.k)) continue;
     const sib = ctsOf(c.prop).filter(x => DAY[from].list.includes(x.k) && !DAY[from].done[x.k]);
     sib.forEach(x => {
-      DAY[from].list = DAY[from].list.filter(k => k !== x.k); x.res = { ...x.res, rep: to, date: TODAY }; DAY[to].list.push(x.k); moved++;
+      DAY[from].list = DAY[from].list.filter(k => k !== x.k); const a = x.res?.aud, pr = pri(a); x.res = { rep: to, date: TODAY, ...(a ? { aud: a } : {}), ...(pr ? { pri: pr } : {}) }; DAY[to].list.push(x.k); moved++;
       if (x.rep === from && x.out && OUT[x.out]?.sameRep) x.rep = to;
     });
   }
@@ -370,9 +386,9 @@ export function effectsOf(c: Contact, out: string, fu?: string | null) {
     fx.push(other ? `${c.phones[ix]?.n || 'This number'} is marked wrong and is not offered again. Next call goes to ${other.n} on ${fmtWD(nx!)}` : `${c.phones[ix]?.n || 'This number'} is marked wrong. No other valid number: the contact leaves the pool until a new number is added`);
     if (!d.countsAsAttempt) fx.push('Not counted as an attempt');
   } else if (d.needsFollowUp) {
-    fx.push(`Comes back to you (${d.pri || 'P1'}) on ${fu ? fmtWD(fu) + (fu.length > 10 ? ' at ' + fmtT(fu) : '') : 'the date and time you set'}`);
+    fx.push(`Comes back to you on ${fu ? fmtWD(fu) + (fu.length > 10 ? ' at ' + fmtT(fu) : '') : 'the date and time you set'}`);
   } else if (d.sameRep) {
-    fx.push(`Comes back to you (${d.pri || priOf(c)}) on ${fmtWD(nx!)} (${r.days} days)`);
+    fx.push(`Comes back to you on ${fmtWD(nx!)} (${r.days} days)`);
   } else if (d.final) {
     fx.push(`${c.n} is never called again`);
   } else {

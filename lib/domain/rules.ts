@@ -1,14 +1,18 @@
 /* ===== RULES (Andrew edits them in Outreach Manager, Rules) ===== (artifact/app.html) */
-/** cap: contacts a day. batch: contacts per delivery (25 to 50). pct: share of each audience. on: active. */
-export type RepProfile = { cap: number; batch: number; pct: Record<string, number>; on: boolean };
+/** One of a rep's five priorities: its audience (null: unassigned) and its share of the day. */
+export type Priority = { aud: string | null; pct: number };
+/** cap: contacts a day. batch: contacts per delivery (25 to 50). priorities: P1 to P5, always five. on: active. */
+export type RepProfile = { cap: number; batch: number; priorities: Priority[]; on: boolean };
 export type MailRules = { summary: boolean; lists: boolean; to: string[] };
 export type Config = {
+  /** The common volume from before each rep had a capacity, and the factor of the demo: only the demo's
+   * seed uses them (world.ts). */
   first: number; more: number; scale: number;
   maxAtt: number; refresh: string; endDay: string;
   /** Reactivating an on-hold contact sets its attempts back to 0 (true) or keeps them (false, today). */
   reactivateReset?: boolean;
   hours: string;
-  /** Capacity and audience percentages of each rep (profiles.ts). */
+  /** Capacity and priorities of each rep (profiles.ts). */
   reps?: Record<string, RepProfile>;
   /** The initiatives that group the audiences (audiences.ts). */
   inis?: string[];

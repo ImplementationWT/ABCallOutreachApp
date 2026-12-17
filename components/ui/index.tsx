@@ -2,7 +2,7 @@
 /* ===== COMMON PIECES ===== (artifact/app.html): ico, pill and its variants, av, head, statF, kv,
  * prTag, p2tag, bar, picker, datef, phaseBan. */
 import type React from 'react';
-import { AUDS, audienceSplit, OUT, PEO, PRI, ST_TONE, fmtS, fmtWD, type AudKey, type Contact, type PersonKey, type Pri, type Property, type Status } from '@/lib/domain';
+import { AUDS, audienceSplit, OUT, PEO, ST_TONE, audBy, ownerOf, fmtS, fmtWD, type AudKey, type Contact, type PersonKey, type Property, type Status } from '@/lib/domain';
 import { on, registerDate } from '@/lib/state/actions';
 import { PAGE_SIZES, S } from '@/lib/state/store';
 import { IC } from './icons';
@@ -27,8 +27,11 @@ export function StatFilter({ fk, val, label, n, cls = '' }: { fk: string; val: s
 export function Kv({ l, v, sub, cls = '' }: { l: string; v: React.ReactNode; sub?: React.ReactNode; cls?: string }) {
   return <div className={`kv ${cls}`}><small>{l}</small><b>{v}</b>{sub ? <span className="sub">{sub}</span> : null}</div>;
 }
-export function PrTag({ pr, sm }: { pr: Pri; sm?: boolean }) {
-  return <span className={`pr ${pr.toLowerCase()}`} title={pr + ': ' + PRI[pr].n + ', ' + PRI[pr].who} style={sm ? { width: 28, height: 28, fontSize: 11 } : undefined}>{pr}</span>;
+/** Why a contact is in the rep's list: a callback, or the rep's priority (P1 to P5) it came from. */
+export function PrTag({ c, sm }: { c: Contact; sm?: boolean }) {
+  const own = !!ownerOf(c), pr = own ? null : c.res?.pri, style = sm ? { width: 28, height: 28, fontSize: 11 } : undefined;
+  if (own) return <span className="pr own" title="Comes back to the same rep" style={style}><Icon n="cal" s={sm ? 13 : 15} /></span>;
+  return pr ? <span className={`pr ${pr.toLowerCase()}`} title={`${pr}: ${audBy(c.res?.aud)?.n ?? ''}`} style={style}>{pr}</span> : <span className="pr p5" style={style}>–</span>;
 }
 const TONE: Record<string, string> = { g: 'green', a: 'amber', r: 'red', b: 'blue', n: '' };
 export const OutPill = ({ o }: { o: string | null }) => o ? <Pill t={o} cls={TONE[OUT[o].tone]} /> : <Pill t="Never called" />;

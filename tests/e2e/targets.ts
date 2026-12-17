@@ -28,7 +28,16 @@ export async function settle(page: Page) {
 /** Sprint 18 (agreed rules), applied to the artifact's text: Reassign moves the pending follow-ups to
  * the new rep ("Own follow-ups stay with their rep." reads differently), and at the max attempts a
  * contact goes on hold (the pool's "Max attempts" is "On hold, max attempts"). */
-export const sprint18 = (s: string) => s.replace(/Ownfollow-upsstaywiththeirrep\./g, 'Theirpendingfollow-upsgotothenewrep.').replace(/Maxattempts(\d)/g, 'Onhold,maxattempts$1');
+/* And nothing comes back with a fixed priority ("Comes back to you (P1)"): each rep has their own. */
+const CRIT = '(?:FollowUp|PermitIssued|Undecided|LeftVM|NotContacted)';
+const priorities = (s: string) => s.replace(/(Comesbacktoyou)\(P\d\)/g, '$1')
+  // a contact's card: the tag and "P2: Permit Issued". The seeded lists have no priority ("–"); a callback has an icon
+  .replace(new RegExp(`P\\dP\\d:${CRIT}(Your)`, 'g'), '$1').replace(new RegExp(`P\\dP\\d:${CRIT}`, 'g'), '–')
+  // a row of the manager's list
+  .replace(new RegExp(`P\\d((?:(?!P\\d).)*?)(${CRIT})(Own|Anyrep)`, 'g'), (_, who, crit, own) => own === 'Own' ? who + crit + own : `–${who}Nopriority${own}`)
+  .replace('P1inAndrew’srules:CallOutcomeFollowUpgoesbacktotheoriginalrep.', 'Andrew’srules:CallOutcomeFollowUpgoesbacktotheoriginalrep,beforeanythingelse.')
+  .replace('eligibilityrules,P1toP5and', 'eligibilityrules,theprioritiesofeachrepand');
+export const sprint18 = (s: string) => priorities(s).replace(/Ownfollow-upsstaywiththeirrep\./g, 'Theirpendingfollow-upsgotothenewrep.').replace(/Maxattempts(\d)/g, 'Onhold,maxattempts$1');
 export const noPager = (s: string) => s.replace(/[\d,]+–[\d,]+of[\d,]+Rowsperpage203050Page\d+of\d+/g, '');
 export const TOASTS = `window.__toasts = []; new MutationObserver(ms => { for (const m of ms) { const t = (m.target).closest && (m.target).closest('#toast'); if (t && m.type === 'childList' && t.textContent) { window.__toasts.push(t.textContent.trim()); return; } } }).observe(document, { subtree: true, childList: true });`;
 const seen = new WeakMap<Page, number>();

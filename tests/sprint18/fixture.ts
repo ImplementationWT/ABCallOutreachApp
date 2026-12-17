@@ -2,7 +2,7 @@
  * Built on buildWorld() (so every module is initialised the way the app does it), then the people,
  * properties, campaigns and lists are replaced with the cases below and loaded with fromDocs(),
  * the same path the app uses after GET /api/state. Monday, Nov 2, 2026, 8:20 AM (local time). */
-import { buildWorld, fromDocs, toDocs, type ContactDoc, type Doc, type PropertyDoc, type Snapshot } from '../../lib/domain';
+import { CFG, buildWorld, demoN, fromDocs, toDocs, type ContactDoc, type Doc, type PropertyDoc, type Snapshot } from '../../lib/domain';
 
 export const DAY0 = new Date(2026, 10, 2, 8, 20);
 export const TODAY0 = '2026-11-02';
@@ -20,6 +20,14 @@ export const ct = (id: string, p: string, o: Partial<ContactDoc> = {}): ContactD
 /** reps: the `reps` collection (default: the demo's team, lib/domain/demo.ts). */
 export type Case = { props: PropertyDoc[]; contacts: ContactDoc[]; noPhone?: string[]; campaigns?: Doc[]; reservations?: Doc[]; workdays?: Doc[]; rules?: Record<string, unknown>; reps?: Doc[] };
 
+/** Priorities for the reps of the campaigns, an even split of their audiences, with the day's volume of
+ * the rules as capacity: the cases about something else do not have to set them. */
+function evenProfiles(camps: Doc[], cap: number) {
+  const of: Record<string, string[]> = {};
+  for (const c of camps as unknown as { status?: string; auds: string[]; reps: string[] }[]) if (c.status && c.status !== 'ended') for (const r of c.reps) of[r] = [...new Set([...(of[r] ?? []), ...c.auds])];
+  return Object.fromEntries(Object.entries(of).map(([r, a]) => [r, { cap, batch: 50, on: true, priorities: [0, 1, 2, 3, 4].map(i => a[i] ? { aud: a[i], pct: Math.floor(100 / a.length) + (i === 0 ? 100 % a.length : 0) } : { aud: null, pct: 0 }) }]));
+}
+
 /** Loads the case. No workdays for today unless given: startNewDay() is then the morning run. */
 export function load(c: Case): Snapshot {
   buildWorld(DAY0);
@@ -33,6 +41,7 @@ export function load(c: Case): Snapshot {
   s.call_log = []; s.hand_offs = []; s.sync_log = [];
   if (c.reps) s.reps = c.reps;
   if (c.rules) s.rules = [{ ...(s.rules[0] as object), ...c.rules } as Doc];
+  if (!c.rules?.reps) { Object.assign(CFG, s.rules[0]); (s.rules[0] as Record<string, unknown>).reps = evenProfiles(s.campaigns, demoN(CFG.first)); }
   fromDocs(json(s));
   return s;
 }

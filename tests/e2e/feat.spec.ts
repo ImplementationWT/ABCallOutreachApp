@@ -290,18 +290,21 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
     await a.locator('#appsel').click();
     await expect(a.locator('[role=menu] [role=menuitem]')).toHaveText([/^Rep Workspace/, /^Outreach Manager/, /^Properties/, /^Calling and AI/]);
   });
-  test('Global Assignment Rules: workload and max attempts side by side, then the rules that always apply; the waiting time of each result, without the old catalog screen', async ({ browser }) => {
+  test('Global Assignment Rules: the priorities of each rep, the other settings, then the rules that always apply; the waiting time of each result, without the old catalog screen', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/rules');
     await expect(a.locator('.op-h h1')).toHaveText('Global Assignment Rules');
-    for (const s of ['#cfg-first', '#cfg-more', '[data-act=cfgset][data-v="refresh|daily"]', '#cfg-maxAtt', '[data-area=priority] .ptbl', '[data-area=global]', '[data-area=elig]', '[data-area=reps]', '[data-area=outcomes] [data-outcome="Left VM"]', '[data-area=mail]']) await expect(a.locator(s).first(), s).toBeVisible();
+    for (const s of ['[data-act=cfgset][data-v="refresh|daily"]', '#cfg-maxAtt', '[data-area=priority]', '[data-area=global]', '[data-area=elig]', '[data-area=reps]', '[data-area=outcomes] [data-outcome="Left VM"]', '[data-area=mail]']) await expect(a.locator(s).first(), s).toBeVisible();
     // gone: the two fixed choices and the catalog, and the "Fixed in this version" title
-    for (const s of ['[data-v^="endDay|"]', '[data-v^="reactivateReset|"]']) await expect(a.locator(s), s).toHaveCount(0);
+    for (const s of ['#cfg-first', '#cfg-more', '[data-v^="endDay|"]', '[data-v^="reactivateReset|"]']) await expect(a.locator(s), s).toHaveCount(0);
     await expect(a.locator('#main')).not.toContainText('Fixed in this version');
     await expect(a.locator('#main')).not.toContainText('Call outcomes');
     await expect(a.locator('[data-area=global]')).toContainText('goes back to the pool');
     await expect(a.locator('[data-area=elig]')).toContainText('keeps its attempts');
-    // max attempts sits beside the workload, not alone below it
-    const w = (await a.locator('[data-area=workload]').boundingBox())!, m = (await a.locator('[data-area=attempts]').boundingBox())!;
+    await expect(a.locator('[data-area=priority]')).toContainText('Callbacks go first');
+    // the criteria the priorities had are named nowhere
+    await expect(a.locator('#main')).not.toContainText('Permit Status: Issued');
+    // the daily emails sit beside the attempts
+    const w = (await a.locator('[data-area=attempts]').boundingBox())!, m = (await a.locator('[data-area=mail]').boundingBox())!;
     expect(Math.abs(w.y - m.y)).toBeLessThan(2);
     expect(m.x).toBeGreaterThan(w.x + w.width - 1);
   });
@@ -315,13 +318,13 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
     for (const p of ['/rep/today', '/prp/props']) { await a.goto(p); await a.waitForLoadState('networkidle'); await expect(a.locator('.sb'), p).not.toContainText('How it works'); }
     expect((await a.goto('/data'))!.status()).toBe(404);
   });
-  test('a setting changed in its area is saved and used: daily allocation', async ({ browser }) => {
+  test('a setting changed in its area is saved: max attempts', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/rules');
-    await a.locator('#cfg-first').fill('150'); await a.locator('#cfg-first').blur();
+    await a.locator('#cfg-maxAtt').fill('7'); await a.locator('#cfg-maxAtt').blur();
     await expect(a.locator('#toast')).toContainText('Rule saved');
     await a.waitForTimeout(800);
-    expect(await withDb(db => db.collection('rules').findOne({ _id: 'default' as never }))).toMatchObject({ first: 150 });
-    await withDb(db => db.collection('rules').updateOne({ _id: 'default' as never }, { $set: { first: 200 } }));
+    expect(await withDb(db => db.collection('rules').findOne({ _id: 'default' as never }))).toMatchObject({ maxAtt: 7 });
+    await withDb(db => db.collection('rules').updateOne({ _id: 'default' as never }, { $set: { maxAtt: 6 } }));
   });
   test('the old Call outcomes link lands in Global Assignment Rules; the manager changes the rules there', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/outc');

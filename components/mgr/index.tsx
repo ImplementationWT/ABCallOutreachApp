@@ -3,9 +3,9 @@
  * mgrRules. Modals are in ./modals.tsx. */
 import type React from 'react';
 import {
-  AUDIENCES, AUDS, C, CALLS, CAMPS, CFG, DAY, LEADS, P, PRI, TODAY,
-  CAMP_ST, HANDOFF_ST, audName, campName, inCampaign, canRetry, demoN, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nowPT,
-  type Pri, type RepKey,
+  AUDIENCES, AUDS, C, CALLS, CAMPS, CFG, DAY, LEADS, P, TODAY,
+  CAMP_ST, HANDOFF_ST, audName, campName, inCampaign, canRetry, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nowPT,
+  type RepKey,
 } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import { S, bump, toast } from '@/lib/state/store';
@@ -15,8 +15,9 @@ import { ReportsPage } from './reports';
 import type { SbItem } from '@/components/shell/Sidebar';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { AudienceList } from './audiences';
-import { DailyMail, OutcomeRules, RepAssignment } from './assignment';
-import { Avatar, Icon, PageHeader, Pill, PrTag, paged } from '@/components/ui';
+import { DailyMail, OutcomeRules } from './assignment';
+import { RepPriorities } from './priorities';
+import { Avatar, Icon, PageHeader, Pill, paged } from '@/components/ui';
 
 export function MgrSide() {
   return <Sidebar k="mgr" items={[['Today'], ['reports', 'Reports', 'chart'], ['leads', 'Hand-offs to sales', 'hand', LEADS.filter(l => l.fresh).length], ['Settings'], ['camp', 'Campaign Management', 'cal'], ['rules', 'Global Assignment Rules', 'gear'], ...(can('users.manage') ? [['Admin'], ['users', 'Users', 'key']] as SbItem[] : [])]} />;
@@ -128,35 +129,31 @@ function MgrRules() {
   const dup = dupCheck();
   const eligRows: [string, string, string, React.ReactNode][] = [['ban', 'Not on Do Not Call or suppression lists', 'National registry filter is confirmed by AB.', ''], ['hand', 'Not already an AB client or in an active sale', 'Cross check with the Deals and Active Leads boards by phone, email and address, and with inbound calls.', ''], ['ban', 'Not removed by another contact of the property', 'One no, or one lead, takes the rest of the house out.', <Pill key="m" t="Manuel’s rule" cls="blue" />], ['call', 'Valid and callable phone', 'A Wrong Number marks that number and is not an attempt; with no other number the contact waits.', ''], ['flag', 'Under the max attempts', `After ${CFG.maxAtt} attempts the contact leaves the lists.`, ''], ['cal', 'Due according to the last result', 'Each call outcome sets when the contact can be called again.', '']];
   return <>
-    <PageHeader t="Global Assignment Rules" sub="Every rule of the assignment engine: first what you can change, then the rules that always apply. Changes apply to the next allocation." />
-    <h2 className="rsec" data-rules-part="change">What you can change</h2>
+    <RepPriorities />
+    <h2 className="rsec mt-[22px]" data-rules-part="change">Other rules you can change</h2>
     <div className="grid2">
-      <div className="card p-[6px_4px]" data-area="workload"><h3 className="p-[10px_14px_0]"><Icon n="users" s={16} />Workload of the reps without percentages</h3>
-        <Rule icon="target" t="Daily allocation per rep" d={`Up to this many eligible contacts each morning. Today reps make about 108 calls a day.${CFG.scale === 1 ? '' : ` In this demo: ${demoN(CFG.first)}, scaled to its data.`}`} r={<><Num k="first" v={CFG.first} /><span className="sm muted">contacts</span></>} />
-        <Rule icon="plus" t="Request more" d={`Next batch when the rep has documented the whole list.${CFG.scale === 1 ? '' : ` In this demo: ${demoN(CFG.more)}.`}`} r={<><Num k="more" v={CFG.more} /><span className="sm muted">contacts</span></>} />
+      <div className="card p-[6px_4px] self-start" data-area="attempts"><h3 className="p-[10px_14px_0]"><Icon n="flag" s={16} />Attempts and list</h3>
+        <Rule icon="flag" t="Max attempts per contact" d="Every call counts except Wrong Number. At the max the contact goes on hold; a follow-up set on the last attempt is kept." r={<><Num k="maxAtt" v={CFG.maxAtt} /><span className="sm muted">calls</span></>} />
         <Rule icon="refresh" t="List refresh" d="Daily is what the engine does. Weekly is pending with Andrew: the engine does not use it yet." r={<span className="segs">{['daily', 'weekly'].map(k => <button key={k} className="seg" {...on('cfgset', `refresh|${k}`)} aria-pressed={CFG.refresh === k}>{k === 'daily' ? 'Daily' : 'Weekly'}</button>)}</span>} />
       </div>
-      <div className="card p-[6px_4px] self-start" data-area="attempts"><h3 className="p-[10px_14px_0]"><Icon n="flag" s={16} />Attempts</h3>
-        <Rule icon="flag" t="Max attempts per contact" d="Every call counts except Wrong Number. At the max the contact goes on hold; a follow-up set on the last attempt is kept." r={<><Num k="maxAtt" v={CFG.maxAtt} /><span className="sm muted">calls</span></>} />
-      </div>
+      <DailyMail />
     </div>
-
-    <RepAssignment />
     <OutcomeRules />
-    <DailyMail />
 
     <div className="grid2 mt-[18px]" data-rules-part="fixed">
       <div>
-        <div className="card" data-area="priority"><h3><Icon n="list" s={16} />Priorities</h3>
-          <table className="ptbl"><tbody><tr><th>Priority</th><th>Criteria</th><th>Assignment</th></tr>{(Object.entries(PRI) as [Pri, (typeof PRI)[Pri]][]).map(([k, x]) => <tr key={k}><td><PrTag pr={k} sm /></td><td>{x.d}</td><td>{x.who === 'Original rep' ? <Pill t="Original rep" cls="violet" /> : <Pill t="Any rep" />}</td></tr>)}</tbody></table>
-          <p className="sm muted mt-[8px]">Strict order, P1 to P5, also when the daily allocation runs out, across all active campaigns. A rep with active percentages gets their callbacks first, and then the order set in each audience.</p>
+        <div className="card p-[6px_4px]" data-area="priority"><h3 className="p-[10px_14px_0]"><Icon n="list" s={16} />Priorities</h3>
+          <Rule icon="cal" t="Callbacks go first" d="Follow-ups, on the date and time the rep set, and undecided contacts when their wait is over. They go to the same rep and count in the day’s capacity, even above it." r="" />
+          <Rule icon="list" t="Then each rep’s P1 to P5" d="The rest of the day is split by the percentages of that rep. Unassigned and 0% are never used." r="" />
+          <Rule icon="shuffle" t="What a priority cannot fill goes to the next" d="When an audience has no contacts left, its share goes to the rep’s other priorities in order: P1 first, then P2, and so on." r="" />
+          <Rule icon="clock" t="Inside a priority" d="Never called first, then the oldest call attempt. A property goes where its first contact does." r="" />
+          <Rule icon="users" t="A rep without priorities" d="Only gets their callbacks until their priorities are set." r="" />
         </div>
         <div className="card p-[6px_4px]" data-area="global"><h3 className="p-[10px_14px_0]"><Icon n="gear" s={16} />For every rep and campaign</h3>
-          <Rule icon="clock" t="Oldest waiting first" d="Inside a priority, the property that waited longest since its last call goes first (never called counts as oldest)." r="" />
-          <Rule icon="home" t="A property’s contacts stay together" d="The list keeps every contact of a property in a row, ordered by the best priority among them." r="" />
+          <Rule icon="home" t="A property’s contacts stay together" d="The list keeps every contact of a property in a row." r="" />
           <Rule icon="users" t="No duplicates" d="A contact is in one list only, even when it is in two campaigns. A property and all its contacts stay with one rep for the day, and a phone number shared by two people is given once a day." r={<Pill t={`Same house, two reps today: ${dup}`} cls={dup ? 'red' : 'green'} />} />
-          <Rule icon="shuffle" t="Even split" d="Each new property goes to the rep with the lowest load who can take it. A rep’s own follow-ups and undecided contacts go back to them." r="" />
-          <Rule icon="logout" t="Not called at the end of the day" d="When the rep ends the workday, what was not called goes back to the pool with its priority." r="" />
+          <Rule icon="shuffle" t="Even split" d="When two reps have the same audience, they take its properties in turns." r="" />
+          <Rule icon="logout" t="Not called at the end of the day" d="When the rep ends the workday, what was not called goes back to the pool." r="" />
           <Rule icon="clock" t="Calling hours" d={CFG.hours + '. Shown to the team; the app does not block calls outside these hours yet.'} r="" />
         </div>
       </div>

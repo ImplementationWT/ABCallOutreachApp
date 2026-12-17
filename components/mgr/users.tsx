@@ -65,7 +65,7 @@ export function UsersPage() {
       <div className="card"><h3><Icon n="info" s={16} />Good to know</h3><ul className="sm m-0 pl-[18px]">
         <li>A Sales rep (Rep Workspace without Outreach Manager) works only in their own list.</li>
         <li>Deactivating a user closes their sessions at once.</li>
-        <li>Creating a Sales rep adds them to the allocation at once: they join every active campaign and get contacts from the pool from the next allocation (or with Start Workday today).</li>
+        <li>Creating a Sales rep gives them a call list: they join every active campaign. They get contacts once their priorities are set in Global Assignment Rules.</li>
         <li>Deactivating a sales rep takes them out of the lists; their calls and leads keep their name.</li>
       </ul></div>
     </div>
@@ -104,7 +104,7 @@ function UserModal({ form: f0, onClose, onSaved }: { form: Form; onClose: () => 
       <div className="segs">{ROLE_KEYS.map(r => <button key={r} type="button" className="seg" aria-pressed={f.role === r} onClick={() => set({ role: r, perms: [...ROLES[r].perms] })}>{ROLES[r].n}</button>)}</div>
       {isSalesRep(f) ? <>
         <label className="lbl">Call list</label>
-        <p className="sm muted m-0" data-rep-auto>A sales rep gets their own call list automatically: they join every active campaign and receive contacts from the pool from the next allocation.</p>
+        <p className="sm muted m-0" data-rep-auto>A sales rep gets their own call list automatically: they join every active campaign, and receive contacts once their priorities are set in Global Assignment Rules.</p>
         <label className="lbl" htmlFor="u-email">Email for the daily call list</label>
         <input className="fld" id="u-email" type="email" value={f.email} onChange={e => set({ email: e.target.value })} placeholder="name@company.com" />
       </> : <>

@@ -32,7 +32,9 @@ const OUT = join(__dirname, '..', '..', 'test-results', 'compare');
 mkdirSync(OUT, { recursive: true });
 export const results: Record<string, number> = {};
 
-const PHONE = ['rep-today', 'prp-record']; // views that fit the phone screen (longer ones are cut at the viewport)
+// Views that fit the phone screen (longer ones are cut at the viewport). Not rep-today: the line under Start
+// Workday speaks of the rep's priorities now and is shorter there.
+const PHONE = ['prp-record'];
 const RUNS = [
   { name: 'light', theme: 'light' as const, viewport: { width: 1440, height: 900 }, cases: CASES },
   { name: 'dark', theme: 'dark' as const, viewport: { width: 1440, height: 900 }, cases: CASES },

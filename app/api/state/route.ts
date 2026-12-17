@@ -7,7 +7,7 @@ import { scopeFor } from '@/lib/db/scope';
 import { readSnapshot } from '@/lib/db/server-state';
 import { seedAudiences } from '@/lib/db/audiences-seed';
 import { ensureOutcomes } from '@/lib/db/outcomes';
-import { COLLECTIONS, audienceError, profileError, type AudienceDoc, type RulesDoc, type CollectionName, type Doc, type Snapshot } from '@/lib/domain';
+import { COLLECTIONS, audienceError, profileError, type Audience, type Campaign, type AudienceDoc, type RulesDoc, type CollectionName, type Doc, type Snapshot } from '@/lib/domain';
 
 /* GET /api/state: the collections that build the app's state (lib/state/persist.ts). A rep gets only
  * their own data (lib/db/scope.ts).
@@ -50,11 +50,22 @@ async function keepServerFields(db: Awaited<ReturnType<typeof getDb>>, name: Col
   const cur = new Map((await db.collection<Doc>(name).find({ _id: { $in: ids } }, { projection: Object.fromEntries(fields.map(f => [f, 1])) }).toArray()).map(d => [String(d._id), d]));
   for (const d of docs) if (d) for (const f of fields) { const v = cur.get(String(d._id))?.[f]; if (v != null) d[f] = v; else delete d[f]; }
 }
-/** What the forms check too: an audience with a complete filter, and an active rep profile that adds
- * up to 100%. Returns the first problem, or null. */
-function invalid(changes: Partial<Record<CollectionName, Change>>): string | null {
+/** What the forms check too: an audience with a complete filter, and the priorities of each rep whose
+ * profile changes (100%, no audience twice, only audiences of their campaigns). The first problem, or null. */
+async function invalid(db: Awaited<ReturnType<typeof getDb>>, changes: Partial<Record<CollectionName, Change>>): Promise<string | null> {
   for (const a of (changes.audiences?.upsert ?? []) as unknown as AudienceDoc[]) { const e = audienceError(a); if (e) return e; }
-  for (const r of (changes.rules?.upsert ?? []) as unknown as RulesDoc[]) for (const p of Object.values(r.reps ?? {})) { const e = p.on ? profileError(p) : null; if (e) return e; }
+  const rules = (changes.rules?.upsert ?? []) as unknown as RulesDoc[];
+  if (!rules.some(r => r.reps)) return null;
+  const now = await db.collection<RulesDoc>('rules').findOne({ _id: 'default' });
+  const changed = rules.flatMap(r => Object.entries(r.reps ?? {})).filter(([k, p]) => p.on && JSON.stringify(p) !== JSON.stringify(now?.reps?.[k]));
+  if (!changed.length) return null;
+  const all = async <T,>(n: CollectionName) => { const m = new Map((await db.collection<Doc>(n).find({}).toArray()).map(d => [d._id, d])); for (const d of changes[n]?.upsert ?? []) m.set(d._id, d); return [...m.values()] as unknown as (T & { _id: string })[]; };
+  const [camps, auds] = [await all<Campaign>('campaigns'), await all<Audience>('audiences')];
+  for (const [rep, p] of changed) {
+    const mine = new Set(camps.filter(c => c.status !== 'ended' && c.reps.includes(rep)).flatMap(c => c.auds));
+    const e = profileError(p, auds.filter(a => a.active && mine.has(a._id)).map(a => a._id));
+    if (e) return e;
+  }
   return null;
 }
 
@@ -72,10 +83,10 @@ export async function POST(req: Request) {
   if (names.some(n => WRITE_PERM[n as CollectionName] && !user.perms.includes(WRITE_PERM[n as CollectionName]!))) return forbidden();
   const total = names.reduce((a, n) => a + (changes[n as CollectionName]!.upsert?.length || 0) + (changes[n as CollectionName]!.delete?.length || 0), 0);
   if (total > MAX_DOCS) return Response.json({ error: 'Too many changes' }, { status: 413 });
-  const wrong = invalid(changes);
-  if (wrong) return Response.json({ error: wrong }, { status: 400 });
   try {
     const db = await getDb();
+    const wrong = await invalid(db, changes);
+    if (wrong) return Response.json({ error: wrong }, { status: 400 });
     const result: Record<string, { upserted: number; deleted: number }> = {};
     for (const n of names as CollectionName[]) {
       const ch = changes[n]!;

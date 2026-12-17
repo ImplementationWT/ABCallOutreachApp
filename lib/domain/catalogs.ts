@@ -37,12 +37,6 @@ export const isNoOut = (o?: string | null) => !!o && !!OUT[o] && !OUT[o].lead &&
 export const ST_RANK: Record<Status, number> = { 'Not Contacted': 0, 'Contacted': 1, 'Not Interested': 2, 'Potential Lead': 3 };
 export const ST_TONE: Record<Status, string> = { 'Not Contacted': '', 'Contacted': 'amber', 'Not Interested': 'red', 'Potential Lead': 'green' };
 
-export type Pri = 'P1' | 'P2' | 'P3' | 'P4' | 'P5';
-export const PRI: Record<Pri, { n: string; who: string; d: string }> = {
-  P1: { n: 'Follow Up', who: 'Original rep', d: 'Call Outcome: Follow Up, on the date the rep set' },
-  P2: { n: 'Permit Issued', who: 'Any rep', d: 'Permit Status: Issued' },
-  P3: { n: 'Undecided', who: 'Original rep', d: 'Call Outcome: Undecided' },
-  P4: { n: 'Left VM', who: 'Any rep', d: 'Call Outcome: Left VM' },
-  P5: { n: 'Not Contacted', who: 'Any rep', d: 'Call Outcome: Not Contacted, or never called' },
-};
-export const PRANK: Record<Pri, number> = { P1: 1, P2: 2, P3: 3, P4: 4, P5: 5 };
+/** The five priorities of a rep. They have no criteria of their own: each rep gives them an audience (profiles.ts). */
+export const PRIS = ['P1', 'P2', 'P3', 'P4', 'P5'] as const;
+export type Pri = (typeof PRIS)[number];

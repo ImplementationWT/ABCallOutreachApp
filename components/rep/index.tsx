@@ -4,9 +4,9 @@
 import { Fragment } from 'react';
 import type React from 'react';
 import {
-  AUDS, audienceSplit, profileOf, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, PRI, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
-  callsOn, campName, emptyReason, campsOf, ctsOf, demoN, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
-  dialable, fullAddr, getClock, historyOf, lastCallOf, isoT, listOf, mOf, openOf, ownerOf, phIdx, priOf, propStatus, relDay,
+  AUDS, audienceSplit, profileOf, C, CALLS, CFG, CTS, DAY, LEADS, OUT, P, TODAY, onHold, activeOutcomes, isLeadOut, isNoOut,
+  callsOn, campName, emptyReason, campsOf, ctsOf, docOf, effectsOf, elig, first, fmtD, fmtDT, fmtS, fmtT, fmtWD,
+  dialable, fullAddr, getClock, historyOf, lastCallOf, isoT, listOf, mOf, openOf, ownerOf, phIdx, propStatus, relDay,
   nameOf, type Contact, type Property, type RepKey,} from '@/lib/domain';
 import { dispatch, inp, on } from '@/lib/state/actions';
 import { dialer } from '@/lib/dialer';
@@ -49,7 +49,7 @@ function RepStart() {
     <div className="startw"><div className="sico"><Icon n="headset" s={30} /></div><h2>Ready to start calling?</h2><p>Start your workday to receive your first daily allocation of eligible contacts. They are reserved for you, so nobody else calls them today.</p><button className="btn pri" {...on('startday')} disabled={S.loadingMore} aria-busy={S.loadingMore}>{S.loadingMore ? <span className="ld-spin" aria-hidden="true" /> : <Icon n="play" s={16} />}{S.loadingMore ? 'Getting your contacts…' : 'Start Workday'}</button>
       {why ? <div className="nextstep grey mt-[14px] text-left" data-empty={why.k}><span className="ic"><Icon n="info" s={17} /></span><div><b>{why.t}</b><small>{why.d}</small></div></div> : null}
       <div className="pre"><Pill t={cs.length + ' contacts waiting'} cls="green" />{own ? <Pill t={own + ' are your follow-ups'} cls="red" /> : null}{cps.map(c => <Pill key={c.k} t={campName(c)} cls="blue" />)}</div></div>
-    <p className="sm muted text-center">Your list comes from your active campaigns with Andrew’s rules. {pr ? `Your daily capacity: ${pr.cap} contacts, in batches of ${pr.batch}.` : `Daily allocation per rep: ${CFG.first} contacts${CFG.scale === 1 ? '' : ` (${demoN(CFG.first)} in this demo, scaled to its data)`}.`}</p>
+    <p className="sm muted text-center">Your callbacks come first, then the priorities Andrew set for you.{pr ? ` Your daily capacity: ${pr.cap} contacts, in batches of ${pr.batch}.` : ''}</p>
   </>;
 }
 function RepEnded() {
@@ -61,11 +61,11 @@ function RepEnded() {
 }
 function QItem({ c, u, cur }: { c: Contact; u: RepKey; cur: boolean }) {
   const p = P(c.prop), done = DAY[u].done[c.k], call = done ? CALLS.find(x => x.id === done) : undefined;
-  const pr = priOf(c);
+  const fu = !!c.out && !!OUT[c.out]?.needsFollowUp;
   const removed = c.stop || (p.lead && !(call && isLeadOut(call.out)));
-  const left = removed ? <span className="pr ok bg-r50 text-r500"><Icon n="ban" s={14} /></span> : done ? <span className="pr ok"><Icon n="check" s={15} /></span> : <PrTag pr={pr} />;
+  const left = removed ? <span className="pr ok bg-r50 text-r500"><Icon n="ban" s={14} /></span> : done ? <span className="pr ok"><Icon n="check" s={15} /></span> : <PrTag c={c} />;
   const sub = done ? `${call!.out} at ${fmtT(call!.at)}` : removed ? (c.stop ? c.stop.why : 'Property handed to sales') : `${c.out ? c.out + ' ' + fmtS(c.lastAt) : 'Never called'}, attempt ${c.att + 1}`;
-  const tags = done || removed ? null : <div className="tags">{ownerOf(c) === u ? <Pill t={pr === 'P1' ? 'Your follow-up' : 'Your undecided'} cls={pr === 'P1' ? 'red' : 'violet'} /> : null}{p.permit === 'Permit Issued' ? <Pill t="Permit issued" cls="green" /> : p.permit === 'Plans Submitted' ? <Pill t="Plans submitted" cls="amber" /> : null}<Pill t={AUDS[p.aud].s} /></div>;
+  const tags = done || removed ? null : <div className="tags">{ownerOf(c) === u ? <Pill t={fu ? 'Your follow-up' : 'Your undecided'} cls={fu ? 'red' : 'violet'} /> : null}{p.permit === 'Permit Issued' ? <Pill t="Permit issued" cls="green" /> : p.permit === 'Plans Submitted' ? <Pill t="Plans submitted" cls="amber" /> : null}<Pill t={audienceSplit(c).main?.n ?? AUDS[p.aud].s} /></div>;
   // A row, not a <button>: it holds the call link of the contact's next number (manual dialing)
   const next = done || removed ? undefined : dialable(c)[0];
   const key = (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); dispatch('qsel', c.k); } };
@@ -110,7 +110,7 @@ function RepDetail({ c }: { c: Contact }) {
   const u = S.user, p = P(c.prop), d = DAY[u];
   const doneId = d.done[c.k], call = doneId ? CALLS.find(x => x.id === doneId) : undefined;
   const removed = !call && (c.stop || p.lead);
-  const pr = priOf(c);
+  const isFu = !!c.out && !!OUT[c.out]?.needsFollowUp;
   const dr = draftOf(c.k);
   const sibs = ctsOf(p.k).filter(x => x !== c);
   const ix = phIdx(c), good = c.phones.filter(x => x.st !== 'bad').length;
@@ -118,8 +118,8 @@ function RepDetail({ c }: { c: Contact }) {
   const needsFu = !!dr.out && !!OUT[dr.out]?.needsFollowUp, fu = fuOf(dr), fuPast = !!fu && fu <= isoT(getClock()), fuOk = !needsFu || (!!fu && !fuPast);
   return <>
     <div className="dcard"><div className="dh"><div><h2>{c.n}</h2><p>{roleOf(c)}, {fullAddr(p)}</p><div className="pills">
-      {call || removed ? null : <PrTag pr={pr} sm />}{call || removed ? null : <Pill t={`${pr}: ${PRI[pr].n}`} />}
-      {ownerOf(c) === u && !call ? <Pill t={pr === 'P1' ? 'Your follow-up, due today' : 'Your undecided contact'} cls={pr === 'P1' ? 'red' : 'violet'} /> : null}
+      {call || removed ? null : <PrTag c={c} sm />}
+      {ownerOf(c) === u && !call ? <Pill t={isFu ? 'Your follow-up, due today' : 'Your undecided contact'} cls={isFu ? 'red' : 'violet'} /> : null}
       <AudiencePills c={c} /><Pill t={`Attempt ${call ? c.att : c.att + 1} of ${CFG.maxAtt}`} />
     </div></div><div className="acts"><button className="btn sec sm" {...on('openprop', p.k)}><Icon n="home" s={14} />Open property</button></div></div></div>
     {removed
@@ -179,7 +179,7 @@ function RepFollowUps() {
   const u = S.user;
   const l = myFollowUps(u).filter(c => !onHold(c)).sort((a, b) => a.nextAt!.localeCompare(b.nextAt!));
   const held = CTS.filter(c => c.rep === u && onHold(c) && !c.stop && !P(c.prop).lead);
-  const row = (c: Contact) => { const p = P(c.prop), pr = priOf(c); return <div key={c.k} className="row grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1fr)_150px_130px]" {...on('openprop', p.k)}><PrTag pr={pr} sm /><div className="t"><b>{c.n}</b><small>{p.addr || "No address"}, {AUDS[p.aud].s}</small></div><div className="cell">{c.note || ''}</div><div className="cell"><OutPill o={c.out} /><small>{fmtS(c.lastAt)}</small></div><div className="cell"><b>{fmtWD(c.nextAt!)}</b><small>{c.fuAt ? fmtT(c.fuAt) + ', ' : ''}{relDay(c.nextAt!)}</small></div></div>; };
+  const row = (c: Contact) => { const p = P(c.prop); return <div key={c.k} className="row grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1fr)_150px_130px]" {...on('openprop', p.k)}><PrTag c={c} sm /><div className="t"><b>{c.n}</b><small>{p.addr || "No address"}, {AUDS[p.aud].s}</small></div><div className="cell">{c.note || ''}</div><div className="cell"><OutPill o={c.out} /><small>{fmtS(c.lastAt)}</small></div><div className="cell"><b>{fmtWD(c.nextAt!)}</b><small>{c.fuAt ? fmtT(c.fuAt) + ', ' : ''}{relDay(c.nextAt!)}</small></div></div>; };
   const g = (t: string, arr: Contact[]) => { if (!arr.length) return null; const pg = paged('fu:' + t, arr); return <div className="grp" key={t}><div className="grp-h"><i />{t}<span className="n">{arr.length}</span></div><div className="rows">{pg.rows.map(row)}</div>{pg.pager}</div>; };
   return <>
     <PageHeader t="My follow-ups" sub="Your follow-ups and undecided contacts come back to you, and only to you, on the date and time you set or after the waiting time of the result. If a contact is reassigned, its follow-ups go to the new rep." />

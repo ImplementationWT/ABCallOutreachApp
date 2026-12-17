@@ -2,14 +2,13 @@
 /* MODALS of the Outreach Manager (artifact/app.html): replist, reassign, newcamp; endcamp (permanent campaigns);
  * ctedit, a contact's modal (components/prp/contact.tsx). */
 import type React from 'react';
-import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, PRANK, PRI, REPS, campName, first, listOf, openOf, ownerOf, priOf, nameOf, type Contact, type RepKey } from '@/lib/domain';
+import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, REPS, callRank, campName, first, listOf, openOf, ownerOf, nameOf, type Contact, type RepKey } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import type { Modal } from '@/lib/state/store';
 import { OutPill, Pill, PrTag, paged } from '@/components/ui';
 import { AccountPanel } from '@/components/auth/AccountPanel';
 import { ctEditModal } from '@/components/prp/contact';
 import { audienceModal, initiativesModal } from './audiences';
-import { profileModal } from './assignment';
 
 export type ModalDef = { t: string; s?: string; wide?: boolean; body: React.ReactNode; foot?: React.ReactNode };
 
@@ -18,7 +17,7 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   account: () => ({ t: 'Account', s: 'Your user for the Call Center', body: <AccountPanel /> }),
   /* A contact, to see and edit (Properties → Contacts, or Edit on a property's contact card). */
   ctedit: ctEditModal,
-  aud: audienceModal, inis: initiativesModal, prof: profileModal,
+  aud: audienceModal, inis: initiativesModal,
   replist: m => {
     const r = m.r as RepKey, l = listOf(r), pg = paged('replist', l);
     return {
@@ -26,9 +25,9 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
       body: <><div className="rows">{pg.rows.map((c: Contact) => {
         const p = P(c.prop), dn = DAY[r].done[c.k], cl = dn && CALLS.find(x => x.id === dn);
         return <div key={c.k} className="row grid-cols-[40px_minmax(0,1.3fr)_minmax(0,1fr)_170px]">
-          <span><PrTag pr={priOf(c)} sm /></span>
+          <span><PrTag c={c} sm /></span>
           <div className="t"><b>{c.n}</b><small>{p.addr || "No address"}, {AUDS[p.aud].s}</small></div>
-          <div className="cell">{PRI[priOf(c)].n}<small>{ownerOf(c) === r ? 'Own, goes back to ' + first(r) : 'Any rep'}</small></div>
+          <div className="cell">{ownerOf(c) === r ? c.out : audName(c.res?.aud ?? '') || 'No priority'}<small>{ownerOf(c) === r ? 'Own, goes back to ' + first(r) : 'Any rep'}</small></div>
           <div className="cell">{cl ? <OutPill o={cl.out} /> : c.stop ? <Pill t="Removed" cls="red" /> : <Pill t="To call" />}</div>
         </div>;
       })}</div>{pg.pager}</>,
@@ -37,7 +36,7 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   },
   reassign: m => {
     const r = m.r as RepKey;
-    const open = openOf(r).sort((a, b) => PRANK[priOf(b)] - PRANK[priOf(a)]);
+    const open = openOf(r).sort((a, b) => callRank(b, r) - callRank(a, r));
     const movable = open.filter(c => ownerOf(c) !== r);
     m.n = Math.min(m.n, movable.length);
     return {
