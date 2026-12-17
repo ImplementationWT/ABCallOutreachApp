@@ -9,6 +9,7 @@ import type { PersonKey, RepKey } from './people';
 import type { Handoff } from './handoff';
 import { normalizePhone } from './phone';
 import { pick, rint } from './seed';
+import { nice } from './text';
 
 export type PhoneSt = 'untested' | 'ok' | 'bad';
 export type Phone = { n: string; st: PhoneSt };
@@ -155,7 +156,7 @@ export const slotsOf = (c: Contact) => ctIx().byOwner.get(c.base || c.k) || [c];
 /** The people: one entry per contact document (the first slot of each owner). */
 export const owners = () => CTS.filter(c => !c.base);
 export const ctByName = (n: string) => CTS.find(c => c.n === n)!;
-export const fullAddr = (p: Property) => `${p.addr || 'No address'}, ${p.city || AUDS[p.aud].city}`;
+export const fullAddr = (p: Property) => `${nice(p.addr) || 'No address'}, ${p.city ? nice(p.city) : AUDS[p.aud].city}`;
 /** A number for display, or "—" when the data load did not have it. */
 export const numOr = (n: number | null | undefined, unit = '') => n == null ? '—' : n.toLocaleString('en-US') + unit;
 

@@ -1,21 +1,18 @@
 'use client';
 /* Top bar (renderTop in artifact/app.html): brand with a name you rename by double click, the app
  * user menu (Walkthrough, change password, dark mode). The app tabs moved to the sidebar (AppSwitcher). */
-import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { PEO, initialsOf, type PersonKey } from '@/lib/domain';
-import { routeOf } from '@/lib/state/navigation';
 import { getMe, useMe } from '@/lib/state/auth';
-import { EMP0, S, brand, bump, store, useApp } from '@/lib/state/store';
+import { EMP0, brand, bump, store, useApp } from '@/lib/state/store';
 import { Avatar } from '@/components/ui';
 import { UserMenu } from './UserMenu';
 import { ROLES } from '@/lib/auth/roles';
 
 const noop = () => () => {};
-/** The person shown in the avatar: the rep whose list is open, else the signed-in user's person (the
- * artifact showed Andrew outside the Rep Workspace). */
-function whoNow(view: string) {
-  if (view === 'rep') return S.user || null;
+/** The person shown in the avatar: always the signed-in user's. Whose list is open is said above it
+ * (AppScreen). */
+function whoNow() {
   const p = getMe()?.person;
   return (p && p in PEO ? p : null) as PersonKey | null;
 }
@@ -28,14 +25,11 @@ export function TopBar() {
     brand.emp = store.get('emp', EMP0);
     bump();
   }, []);
-  const pathname = usePathname() ?? '/';
-  // Before hydration ends the view comes from the URL (S is shared while prerendering routes).
-  const view = mounted ? S.view : routeOf(pathname)?.view ?? S.view;
   // The account only after hydration: the server never knows who is signed in
   const me0 = useMe(s => s.me), me = mounted ? me0 : null;
   // The stored company name only after hydration too: the server always renders the default
   const emp = mounted ? brand.emp : EMP0;
-  const w = whoNow(view), p = w ? PEO[w] : undefined;
+  const w = mounted ? whoNow() : null, p = w ? PEO[w] : undefined;
   const de = mounted ? document.documentElement : null;
   const dark = !!de && (de.dataset.theme === 'dark' || (!de.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches));
 
@@ -60,7 +54,7 @@ export function TopBar() {
           <b id="emp" key={emp} ref={empRef} title="Double click to rename" onDoubleClick={startEdit} onBlur={endEdit}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
             suppressContentEditableWarning>{emp}</b>
-          <small>Call Center</small>
+          <small>Call Outreach</small>
         </div>
       </div>
       <div className="tools" id="tools">

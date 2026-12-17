@@ -12,7 +12,6 @@ import { Icon, PageHeader, Pill, paged } from '@/components/ui';
 
 type User = { _id: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; email?: string | null; active: boolean; mustChange: boolean; locked: boolean; createdAt: string; lastLoginAt: string | null };
 type Form = { id?: string; username: string; name: string; role: Role; perms: Perm[]; person: string | null; email: string; active: boolean };
-const ROLE_TONE: Record<Role, string> = { admin: 'ink', manager: 'blue', rep: 'green', viewer: '' };
 const personName = (p: string | null) => p ? nameOf(p) : 'Nobody';
 
 async function api(url: string, method = 'GET', body?: unknown) {
@@ -21,7 +20,7 @@ async function api(url: string, method = 'GET', body?: unknown) {
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
-const status = (u: User) => !u.active ? <Pill t="Deactivated" cls="red" /> : u.locked ? <Pill t="Locked for a few minutes" cls="amber" /> : u.mustChange ? <Pill t="Must set a password" cls="amber dot" /> : <Pill t="Active" cls="green dot" />;
+const status = (u: User) => !u.active ? <Pill t="Deactivated" /> : u.locked ? <Pill t="Locked for a few minutes" cls="amber" /> : u.mustChange ? <Pill t="Must set a password" cls="amber dot" /> : <Pill t="Active" cls="green dot" />;
 
 export function UsersPage() {
   const [users, setUsers] = useState<User[] | null>(null);
@@ -39,7 +38,7 @@ export function UsersPage() {
   };
 
   return <>
-    <PageHeader t="Users" sub="Who can sign in, with which role and permissions. A temporary password is shown only once; the person sets their own at the next sign-in."
+    <PageHeader t="Users" sub="Who can sign in, and what each person can do." more="A new user gets a temporary password, shown only once. They set their own at the next sign-in."
       acts={<button className="btn pri" onClick={() => setForm({ username: '', name: '', role: 'rep', perms: [...ROLES.rep.perms], person: null, email: '', active: true })}><Icon n="plus" s={15} />New user</button>} />
     {error ? <div className="note text-r500 mb-[12px]">{error}</div> : null}
     {!users ? <div className="empty">Loading users…</div> :
@@ -47,7 +46,7 @@ export function UsersPage() {
         <thead><tr><th>User</th><th>Role</th><th>Works as</th><th>Permissions</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>{paged('users', users).rows.map(u => <tr key={u._id} data-user={u.username}>
           <td><b>{u.name}</b><br /><span className="sm muted">{u.username}{u._id === me?.id ? ' (you)' : ''}</span></td>
-          <td><Pill t={ROLES[u.role].n} cls={ROLE_TONE[u.role]} /></td>
+          <td><Pill t={ROLES[u.role].n} /></td>
           <td className="sm">{personName(u.person)}</td>
           <td className="sm">{PERMS.every(x => u.perms.includes(x[0])) ? 'All' : u.perms.filter(p => PERMS.some(x => x[0] === p)).map(p => PERMS.find(x => x[0] === p)![1]).join(', ') || 'None'}</td>
           <td>{status(u)}</td>
@@ -60,7 +59,7 @@ export function UsersPage() {
       </table>}
     {users ? paged('users', users).pager : null}
     <div className="grid2 mt-[14px]">
-      <div className="card"><h3><Icon n="shield" s={16} />Roles</h3>{ROLE_KEYS.map(r => <div key={r} className="mrow"><Pill t={ROLES[r].n} cls={ROLE_TONE[r]} /><span className="sm muted">{PERMS.every(x => (ROLES[r].perms as readonly string[]).includes(x[0])) ? 'Everything' : ROLES[r].perms.filter(p => PERMS.some(x => x[0] === p)).map(p => PERMS.find(x => x[0] === p)![1]).join(', ')}</span></div>)}
+      <div className="card"><h3><Icon n="shield" s={16} />Roles</h3>{ROLE_KEYS.map(r => <div key={r} className="mrow"><Pill t={ROLES[r].n} /><span className="sm muted">{PERMS.every(x => (ROLES[r].perms as readonly string[]).includes(x[0])) ? 'Everything' : ROLES[r].perms.filter(p => PERMS.some(x => x[0] === p)).map(p => PERMS.find(x => x[0] === p)![1]).join(', ')}</span></div>)}
         <p className="sm muted mt-[8px]">The role presets the permissions; each user’s permissions can be adjusted one by one.</p></div>
       <div className="card"><h3><Icon n="info" s={16} />Good to know</h3><ul className="sm m-0 pl-[18px]">
         <li>A Sales rep (Rep Workspace without Outreach Manager) works only in their own list.</li>

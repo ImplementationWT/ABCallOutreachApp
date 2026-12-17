@@ -135,7 +135,7 @@ test('app: old #vista links, back button and the rename', async ({ page }) => {
   await page.keyboard.type('Acme Rebuild');
   await page.keyboard.press('Enter');
   await expect(page.locator('#emp')).toHaveText('Acme Rebuild');
-  await expect(page).toHaveTitle('Acme Rebuild, call center demo v1');
+  await expect(page).toHaveTitle('Acme Rebuild · Call Outreach');
   await page.reload();
   await expect(page.locator('#emp')).toHaveText('Acme Rebuild');
   await openApp(page, '/prp/props/P-1003');

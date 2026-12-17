@@ -7,7 +7,7 @@
  */
 import type React from 'react';
 import {
-  AUDIENCES, C, CAMPS, CFG, DAY, EMAIL, FIELDS, OPS, audBy, audienceError, emptyReason, initiatives, mailRules, newAudKey, type Cond,
+  AUDIENCES, C, CAMPS, CFG, DAY, EMAIL, FIELDS, OPS, audBy, audienceError, emptyReason, initiatives, mailRules, newAudKey, nice, type Cond,
   OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
   campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
   startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
@@ -166,7 +166,8 @@ function savedToast(u: RepKey, v: string) {
   const nx = openOf(u).sort(queueSort)[0];
   S.sel[u] = nx ? nx.k : v;
   const c = C(v);
-  toast(isLeadOut(c.out) ? `${c.n}: handed to AB sales as a Potential Lead` : isNoOut(c.out) ? `${c.n}: ${c.out}. Other contacts at the property removed` : `${c.n}: ${c.out} saved${c.nextAt ? ', back ' + fmtWD(c.nextAt) : ''}`);
+  const who = nice(c.n);
+  toast(isLeadOut(c.out) ? `${who}: handed to AB sales as a Potential Lead` : isNoOut(c.out) ? `${who}: ${c.out}. Other contacts at the property removed` : `${who}: ${c.out} saved${c.nextAt ? ', back ' + fmtWD(c.nextAt) : ''}`);
 }
 
 /* ===== OUTREACH MANAGER ===== */
@@ -224,7 +225,7 @@ A.campenddone = () => { const c = campBy(S.modal!.c); S.modal = null; if (!c || 
 /* ----- Audiences and initiatives (Campaign Management) ----- */
 const firstCond = (): Cond => ({ f: 'zone', op: 'is', v: [] });
 const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], script: '', offer: '', active: true, ...x }; };
-A.newaud = () => audForm({});
+A.newaud = v => audForm(v ? { ini: v } : {});
 A.audedit = v => { const a = audBy(v); if (a) { const { k, ...x } = structuredClone(a); audForm({ ...x, edit: k }); } };
 /** "group|condition|value": the condition, and the value. */
 const condAt = (v: string): [Cond, string] => { const [g, i, ...rest] = v.split('|'); return [S.modal!.any[Number(g)][Number(i)], rest.join('|')]; };

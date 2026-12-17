@@ -21,7 +21,10 @@ type Case = { n: string; art: string; app: string; artClick?: string };
 // time and an On hold section; the manager's help no longer promises a fixed 7:00 AM allocation.
 // Contacts filters and the one-screen property record (feat/contacts-filters-record): Contact pool is gone
 // from the app, the leads table has a monday column and the record has no tabs.
-const CHANGED = ['mgr-live', 'mgr-pool', 'mgr-leads', 'mgr-rules', 'mgr-perf', 'prp-props', 'prp-cts', 'prp-record', 'mgr-camp', 'rep-fu', 'mgr-help'];
+const CHANGED = ['mgr-live', 'mgr-pool', 'mgr-leads', 'mgr-rules', 'mgr-perf', 'prp-props', 'prp-cts', 'prp-record', 'mgr-camp', 'rep-fu', 'mgr-help',
+  // feat/ui-polish: one line under the title and the same row height in every table. The rest of the page is
+  // checked by its own tests; rep-today and rep-calls are still compared here
+  'prp-imp'];
 const CASES: Case[] = ([
   ...['today', 'fu', 'calls'].map(p => ({ n: 'rep-' + p, art: `vista=rep&pagina=${p}`, app: `/rep/${p}` })),
   ...['live', 'pool', 'leads', 'camp', 'rules'].map(p => ({ n: 'mgr-' + p, art: `vista=mgr&pagina=${p}`, app: `/mgr/${p}` })),
@@ -50,6 +53,8 @@ for (const { name: theme, theme: colorScheme, viewport, cases } of RUNS) {
         const a = PNG.sync.read(await page.locator('.op').first().screenshot({ animations: 'disabled' }));
         if (viewport.width > 900) await page.setViewportSize({ width: viewport.width + 20, height: viewport.height });
         await openApp(page, c.app);
+        // The notice of whose list it is (these tests are signed in as admin) is not in the artifact
+        await page.addStyleTag({ content: '.viewing{display:none!important}' });
         const b = PNG.sync.read(await page.locator('.op').first().screenshot({ animations: 'disabled' }));
         expect([b.width, b.height], `${c.n} ${theme}: content size`).toEqual([a.width, a.height]);
         const diff = new PNG({ width: a.width, height: a.height });

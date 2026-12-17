@@ -3,6 +3,7 @@
 export { buildWorld } from './world';
 export * from './snapshot';
 export * from './dates';
+export * from './text';
 export * from './seed';
 export * from './people';
 export * from './catalogs';

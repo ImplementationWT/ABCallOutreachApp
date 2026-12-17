@@ -2,7 +2,7 @@
 /* The contact's modal (Properties → Contacts, and Edit on a contact card of a property): the person,
  * editable with prp.edit (name, role, email, phones), and where it stands on each of its properties.
  * The actions are in lib/state/actions.ts (openct, ct*), the checks in lib/domain/contact-edit.ts. */
-import { AUDS, C, CFG, CT_ROLES, OTHER_ROLES, P, elig, first, fmtS, slotsOf, type CtPhone, type PhoneSt } from '@/lib/domain';
+import { AUDS, C, CFG, CT_ROLES, OTHER_ROLES, P, elig, first, fmtS, nice, slotsOf, tidy, type CtPhone, type PhoneSt } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
 import type { Modal } from '@/lib/state/store';
@@ -17,7 +17,7 @@ export function ctEditModal(m: Modal): ModalDef {
   const edit = can('prp.edit'), ro = !edit;
   const phones = m.phones as CtPhone[];
   return {
-    t: c.n, s: edit ? 'Edit the contact. The change applies to every property this person owns.' : 'You can see this contact; editing needs Properties: change.', wide: true,
+    t: nice(c.n), s: edit ? 'Edit the contact. The change applies to every property this person owns.' : 'You can see this contact; editing needs Properties: change.', wide: true,
     body: <div data-ctedit={c.k}>
       <div className="frow">
         <div><label className="lbl" htmlFor="ctfn">First name</label><input className="fld" id="ctfn" defaultValue={m.fn} readOnly={ro} {...inp('ct.fn')} /></div>
@@ -45,9 +45,9 @@ export function ctEditModal(m: Modal): ModalDef {
       <div className="rows">{slotsOf(c).map(s => {
         const p = P(s.prop), e = elig(s, true);
         return <div key={s.k} className="row grid-cols-[minmax(0,1.2fr)_150px_minmax(0,1fr)_auto]" data-ctslot={s.k}>
-          <div className="t"><b>{p?.addr || 'No address'}</b><small>{p ? AUDS[p.aud].s : ''}</small></div>
+          <div className="t"><b>{nice(p?.addr ?? '') || 'No address'}</b><small>{p ? AUDS[p.aud].s : ''}</small></div>
           <div className="cell"><OutPill o={s.out} /><small>{s.att} of {CFG.maxAtt} attempts{s.lastAt ? `, ${fmtS(s.lastAt)}${s.rep ? ' by ' + first(s.rep) : ''}` : ''}</small></div>
-          <div className="cell"><Pill t={e.why} cls={e.tone} />{e.k === 'max' && can('mgr.manage') ? <button className="btn sec sm mt-[4px]" {...on('reactivate', s.k)}><Icon n="refresh" s={14} />Reactivate</button> : null}</div>
+          <div className="cell"><Pill t={tidy(e.why)} cls={e.tone} />{e.k === 'max' && can('mgr.manage') ? <button className="btn sec sm mt-[4px]" {...on('reactivate', s.k)}><Icon n="refresh" s={14} />Reactivate</button> : null}</div>
           <div className="cell"><button className="btn sec sm" {...on('ctopenprop', s.prop)}>Open property</button></div>
         </div>;
       })}</div>

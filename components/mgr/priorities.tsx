@@ -47,6 +47,7 @@ export function RepPriorities() {
       </div> : null}
     </div>
     {!REPS.length ? <div className="empty">No sales reps yet. Create one in Users.</div> : <div className="am-b">
+      <h2 className="rsec">Priorities by rep</h2>
       <div className="am-scroll"><table className="am-t">
         <thead>
           <tr><td className="am-p" />{REPS.map(r => <th key={r} colSpan={2} scope="colgroup" className="am-rep"><span><Avatar k={r} />{nameOf(r)}</span></th>)}</tr>

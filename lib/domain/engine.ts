@@ -293,10 +293,10 @@ export function startNewDay() {
  * set, today's allocation has not run yet, or the pool of their audiences is empty. */
 export function emptyReason(rep: RepKey): { k: 'nocamp' | 'noprio' | 'notyet' | 'empty'; t: string; d: string } | null {
   if (DAY[rep].list.length) return null;
-  if (!campsOf(rep).length) return { k: 'nocamp', t: 'No active campaigns', d: 'You are not in any active campaign, so the allocation has nothing for you. Ask Andrew to add you to a campaign; your follow-ups wait for you.' };
-  if (!profileOf(rep)) return { k: 'noprio', t: 'Your priorities are not set yet', d: 'You only get your callbacks until Andrew sets your priorities in Global Assignment Rules.' };
+  if (!campsOf(rep).length) return { k: 'nocamp', t: 'No active campaigns', d: 'You are not in any active campaign, so the allocation has nothing for you. Ask your manager to add you to a campaign; your follow-ups wait for you.' };
+  if (!profileOf(rep)) return { k: 'noprio', t: 'Your priorities are not set yet', d: 'You only get your callbacks until your manager sets your priorities.' };
   if (!DAY[rep].batches.some(b => b.k === 'Morning allocation')) return { k: 'notyet', t: 'Today’s allocation has not run yet', d: 'It runs the first time someone opens the app today. Reload the page in a moment.' };
-  return { k: 'empty', t: 'No eligible contacts left in your campaigns', d: 'Every contact of your priorities is reserved, waiting for its date, on hold or closed. Ask Andrew to add an audience to your priorities.' };
+  return { k: 'empty', t: 'No eligible contacts left in your campaigns', d: 'Every contact of your priorities is reserved, waiting for its date, on hold or closed. Ask your manager to add an audience to your priorities.' };
 }
 export const listOf = (rep: RepKey) => DAY[rep].list.map(C);
 /** A follow-up set for later today, whose time has come: the contact is to call again today. */

@@ -13,7 +13,7 @@ import {
   nameOf, type ReportKey, type ReportMetrics, type RepKey,} from '@/lib/domain';
 import { on } from '@/lib/state/actions';
 import { S } from '@/lib/state/store';
-import { Avatar, Bar, DateField, Icon, KPI_GRID, PageHeader, Pill } from '@/components/ui';
+import { Avatar, Bar, DateField, Icon, PageHeader, Pill } from '@/components/ui';
 
 export const reportDay = () => (S.f.repd as string) || pacificDay();
 const isRate = (k: ReportKey) => !!REPORT_METRICS.find(x => x.k === k)!.rate;
@@ -23,11 +23,11 @@ const val = (m: ReportMetrics, k: ReportKey) => isRate(k) ? fmtRate(m[k]) : (m[k
 function RepToday({ r }: { r: RepKey }) {
   const d = DAY[r], all = d.list.length, dn = docOf(r).length + listOf(r).filter(c => !d.done[c.k] && (c.stop || P(c.prop).lead)).length;
   const own = listOf(r).filter(c => ownerOf(c) === r).length;
-  const st = d.st === 'off' ? <Pill t="Off today" /> : d.st === 'started' ? <Pill t={'Calling since ' + fmtT(d.startedAt!)} cls="green dot" /> : d.st === 'ended' ? <Pill t={'Ended ' + fmtT(d.endedAt!)} cls="ink" /> : <Pill t="Not started" cls="amber dot" />;
+  const st = d.st === 'off' ? <Pill t="Off today" /> : d.st === 'started' ? <Pill t={'Calling since ' + fmtT(d.startedAt!)} cls="green dot" /> : d.st === 'ended' ? <Pill t={'Ended ' + fmtT(d.endedAt!)} /> : <Pill t="Not started" cls="amber dot" />;
   return <div className={`repc ${d.st === 'off' ? 'off' : ''}`} data-rep-card={r}>
     <div className="h"><Avatar k={r} /><div><b>{nameOf(r)}</b><small>{campsName(r) || 'No active campaign'}</small></div><span className="r">{st}</span></div>
-    <div className="sm flex justify-between repc-prog"><span>{dn} of {all} documented</span><span className="muted">{own} own follow-up{own === 1 ? '' : 's'}</span></div><Bar n={dn} d={all} />
-    <div className="foot"><button className="btn sec sm" {...on('replist', r)}><Icon n="list" s={14} />See list</button><button className="btn sec sm" {...on('reassign', r)} disabled={!openOf(r).length}><Icon n="shuffle" s={14} />Reassign</button><button className="btn ghost sm" {...on('viewas', r)}>Open as {first(r)}</button></div>
+    <div><div className="sm flex justify-between repc-prog"><span>{dn} of {all} documented</span><span className="muted">{own} own follow-up{own === 1 ? '' : 's'}</span></div><Bar n={dn} d={all} /></div>
+    <div className="foot"><button className="btn sec sm" {...on('replist', r)}><Icon n="list" s={14} />See list</button><button className="btn sec sm" {...on('reassign', r)} disabled={!openOf(r).length}><Icon n="shuffle" s={14} />Reassign</button><button className="btn sec sm" {...on('viewas', r)}><Icon n="eye" s={14} />Open as {first(r)}</button></div>
   </div>;
 }
 
@@ -161,18 +161,20 @@ function RatesByRep({ rows, prevDay }: { rows: { rep: RepKey; m: ReportMetrics; 
   </div>;
 }
 
-/** "▲ 3 vs Oct 26" (points for a rate); up is good for every metric here. */
-function Delta({ m, prev, k, day }: { m: ReportMetrics; prev: ReportMetrics; k: ReportKey; day: string }) {
+/** "▲ 3 vs Oct 26" (points for a rate). Nothing while today has no calls: the day has not started. Gray
+ * while the day is open; green or red only when it is over and the change is final. */
+function Delta({ m, prev, k, day, open }: { m: ReportMetrics; prev: ReportMetrics; k: ReportKey; day: string; open: boolean }) {
+  if (open && !m.calls) return null;
   const t = trend(m, prev, k);
   if (t == null) return <small className="rtrend">No comparison with {fmtS(day)}</small>;
-  return <small className={`rtrend ${t > 0 ? 'up' : t < 0 ? 'down' : ''}`} data-trend={t}>{t > 0 ? '▲ ' : t < 0 ? '▼ ' : ''}{t === 0 ? 'Same' : Math.abs(t) + (isRate(k) ? ' pts' : '')} vs {fmtS(day)} ({val(prev, k)})</small>;
+  return <small className={`rtrend ${open ? '' : t > 0 ? 'up' : t < 0 ? 'down' : ''}`} data-trend={t}>{t > 0 ? '▲ ' : t < 0 ? '▼ ' : ''}{t === 0 ? 'Same as' : `${Math.abs(t)}${isRate(k) ? ' pts' : ''} vs`} {fmtS(day)}</small>;
 }
 
 /** The day's numbers by initiative and audience. */
 function AudienceTable({ day }: { day: string }) {
   const rows = audienceReport(appCallSource, day), ms = REPORT_METRICS.filter(x => x.k !== 'convos');
   return <div className="card vcard" data-report-audiences><h3><Icon n="target" s={16} />By initiative and audience</h3>
-    <div className="overflow-x-auto"><table className="ptbl"><tbody>
+    <div className="overflow-x-auto"><table className="ptbl fit"><tbody>
       <tr><th>Audience</th>{ms.map(x => <th key={x.k} className="n">{x.n}</th>)}</tr>
       {rows.flatMap(r => [
         <tr key={'i:' + r.ini} className="tot"><td>{r.ini || 'In no audience'}</td>{ms.map(x => <td key={x.k} className="n">{val(r.m, x.k)}</td>)}</tr>,
@@ -191,25 +193,25 @@ export function ReportsPage() {
   const pool = CTS.filter(c => elig(c).k === 'pool').length;
   const dup = dupCheck();
   return <>
-    <PageHeader t="Reports" sub={`${fmtWD(TODAY)}. Each rep’s list for today, and the results of any day against the same day last week.`} />
+    <PageHeader t="Reports" sub={`${fmtWD(TODAY)}. Today’s lists, and the results of any day.`} more="The results of a day are compared with the same day of the week before. The comparison has color once the day is over." />
 
     <h2 className="rsec">Today’s lists</h2>
-    <div className={`stats ${KPI_GRID}`} data-today>
+    <div className="kpis4" data-today>
       <div className="stat"><small>Reserved today</small><b>{reserved}</b></div>
-      <div className="stat green"><small>Documented</small><b>{docd}</b></div>
-      <div className="stat blue"><small>Eligible, not reserved</small><b>{pool}</b></div>
-      <div className={`stat ${dup ? 'red' : 'green'}`}><small>Same house, two reps</small><b>{dup}</b></div>
+      <div className="stat"><small>Documented</small><b>{docd}</b></div>
+      <div className="stat"><small>Eligible, not reserved</small><b>{pool.toLocaleString('en-US')}</b></div>
+      <div className="stat"><small>Same house, two reps</small><b>{dup}</b>{dup ? <small className="rtrend down">Needs a fix</small> : null}</div>
     </div>
-    <div className="reps">{REPS.map(x => <RepToday key={x} r={x} />)}</div>
+    <div className={`reps n${Math.min(3, REPS.length)}`}>{REPS.map(x => <RepToday key={x} r={x} />)}</div>
 
-    <h2 className="rsec mt-[22px]">Results</h2>
+    <h2 className="rsec">Results</h2>
     <div className="rbar" data-report-bar>
       <button className="rnav" {...on('repnav', -1)} aria-label="Previous day"><Icon n="chl" s={16} /></button>
       <div className="rday" data-report-day><DateField k="repday" value={day} onSet={v => { S.f.repd = v; }} /></div>
       <button className="rnav" {...on('repnav', 1)} aria-label="Next day" disabled={day >= today}><Icon n="chr" s={16} /></button>
       {day !== today ? <button className="rnav rnow" {...on('repnow')}>Today</button> : null}
     </div>
-    <div className="rstats" data-activity>{REPORT_METRICS.map(x => <div key={x.k} className="stat" data-metric={x.k}><small>{x.n}</small><b>{val(r.team.m, x.k)}</b><Delta m={r.team.m} prev={r.team.prev} k={x.k} day={r.prevDay} /></div>)}</div>
+    <div className="kpis4" data-activity>{REPORT_METRICS.map(x => <div key={x.k} className="stat" data-metric={x.k}><small>{x.n}</small><b>{val(r.team.m, x.k)}</b><Delta m={r.team.m} prev={r.team.prev} k={x.k} day={r.prevDay} open={day === today} /></div>)}</div>
     <div className="vgrid2">
       <CallsByRep rows={r.reps} prevDay={r.prevDay} />
       <RatesByRep rows={r.reps} prevDay={r.prevDay} />

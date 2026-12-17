@@ -43,6 +43,7 @@
 @import "../styles/dialer.css";
 @import "../styles/reports.css";
 @import "../styles/mgr-layout.css";
+@import "../styles/polish.css";
 
 /* Artifact tokens exposed to Tailwind: bg-n50, text-g600, border-line, shadow-sh-2, font-sans... */
 @theme inline {

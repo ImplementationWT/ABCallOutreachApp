@@ -49,7 +49,9 @@ async function walk(page: Page, who: string) {
   // The app's Assignment rules is now Global Assignment Rules (same rules, same toasts)
   const art = page.url().startsWith('file:');
   await btn(page, art ? 'Assignment rules' : 'Global Assignment Rules', '.sb').click(); await idle(page);
-  await btn(page, 'Weekly').click(); await idle(page);
+  // Weekly is not available yet in the app ("Coming soon"): Daily saves the same rule
+  if (!art) { await expect(page.locator('.seg', { hasText: 'Weekly' })).toBeDisabled(); await expect(page.locator('.seg', { hasText: 'Weekly' })).toHaveAttribute('title', 'Coming soon'); }
+  await btn(page, art ? 'Weekly' : 'Daily').click(); await idle(page);
   await note('rule', toastText(page));
   await page.locator('#cfg-maxAtt').fill('5');
   await page.locator('#cfg-maxAtt').blur();
@@ -107,7 +109,7 @@ test('artifact and app walk the same', async ({ browser }) => {
   // active campaigns (not today's), and a new campaign has no date: checked on their own.
   const OWN: Record<string, (app: string, art: string) => void> = {
     'follow-ups:': (app, art) => {
-      expect(app).toContain(bare('Your follow-ups and undecided contacts come back to you, and only to you'));
+      expect(app).toContain(bare('The contacts that come back to you, and when.'));
       for (const name of ['SandraLiu']) { expect(art).toContain(name); expect(app).toContain(name); }
     },
     // The day by rep is inside Reports now: today's lists, then the results

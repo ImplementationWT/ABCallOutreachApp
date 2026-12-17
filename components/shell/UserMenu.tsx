@@ -3,6 +3,7 @@
  * change password (the Account popup), a light / dark switch and log out. */
 import { useEffect, useRef, useState } from 'react';
 import { dispatch } from '@/lib/state/actions';
+import { ctByName } from '@/lib/domain';
 import { S } from '@/lib/state/store';
 import { Icon } from '@/components/ui';
 
@@ -40,9 +41,10 @@ export function UserMenu({ dark, children }: { dark: boolean; children: React.Re
     </button>
     {pos ? <div ref={menu} className="pop w-[270px]" role="menu" aria-label="Your account" style={{ right: pos.right, top: pos.top, left: 'auto' }}>
       <div className="ol">
-        <button type="button" role="menuitem" className="opt" data-menu="tour" onClick={() => run('tour')}>
+        {/* The walkthrough tells the story of the seeded demo: without its contacts there is nothing to show */}
+        {ctByName('Laura Whitfield') ? <button type="button" role="menuitem" className="opt" data-menu="tour" onClick={() => run('tour')}>
           <Icon n="compass" s={17} /><span>Walkthrough</span>{S.tour.on ? <small>On</small> : null}
-        </button>
+        </button> : null}
         <button type="button" role="menuitem" className="opt" data-menu="password" onClick={() => run('account')}>
           <Icon n="key" s={17} /><span>Change password</span>
         </button>

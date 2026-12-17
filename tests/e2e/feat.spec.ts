@@ -100,11 +100,11 @@ test.describe('2. Permanent campaigns', () => {
     await p.click('[data-act=filt][data-v="campaud|all"]');
     await expect(p.locator('[data-camps] [data-camp]')).toHaveCount(5);
   });
-  test('icon buttons: pause turns into resume; edit changes audiences and reps', async ({ browser }) => {
+  test('row actions say what they do; pause turns into resume; edit changes audiences and reps', async ({ browser }) => {
     const p = await page(browser, 'admin', '/mgr/camp');
     const row = p.locator('[data-camp=C-ADMB]');
-    await expect(row.locator('button.ibtn')).toHaveCount(3);
-    for (const b of await row.locator('button.ibtn').all()) { expect((await b.textContent())?.trim()).toBe(''); expect(await b.getAttribute('aria-label')).toBeTruthy(); }
+    await expect(row.locator('button')).toHaveText(['Edit', 'Pause', 'End']);
+    for (const b of await row.locator('button').all()) expect(await b.getAttribute('aria-label')).toBeTruthy();
     expect(await row.locator('[data-act=campend]').evaluate(e => getComputedStyle(e).color)).not.toBe(await row.locator('[data-act=campedit]').evaluate(e => getComputedStyle(e).color)); // red
     await row.locator('[data-act=camppause]').click();
     await expect(row).toContainText('Paused');
@@ -256,7 +256,9 @@ test.describe('4. Metrics', () => {
     // against the same day last week (the seed's calls that day plus the two above)
     const prev = await withDb(db => db.collection('call_log').countDocuments({ at: { $regex: '^2026-10-26' }, rep: { $in: ['may', 'dan', 'pri'] } }));
     expect(prev).toBeGreaterThanOrEqual(2);
-    await expect(p.locator('[data-activity] [data-metric=calls] .rtrend')).toContainText(`vs Oct 26 (${prev})`);
+    await expect(p.locator('[data-activity] [data-metric=calls] .rtrend')).toContainText(/(vs|Same as) Oct 26$/);
+    // gray while the day is open: it can still change
+    await expect(p.locator('[data-activity] [data-metric=calls] .rtrend')).not.toHaveClass(/up|down/);
     await expect(p.locator('[data-activity] [data-metric=calls] .rtrend')).toHaveAttribute('data-trend', String(team.calls - prev));
     // the rep with the most calls is first
     const best = ['may', 'dan', 'pri'].sort((x, y) => per(y).calls - per(x).calls)[0];
@@ -293,20 +295,23 @@ test.describe('5. Menu, Global Assignment Rules, and the removed pages', () => {
   test('Global Assignment Rules: the priorities of each rep, the other settings, then the rules that always apply; the waiting time of each result, without the old catalog screen', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/rules');
     await expect(a.locator('.op-h h1')).toHaveText('Global Assignment Rules');
+    // the rules that always apply are folded until they are asked for
+    await expect(a.locator('[data-area=elig]')).toBeHidden();
+    await a.locator('[data-rules-part=fixed] > summary').click();
     for (const s of ['[data-act=cfgset][data-v="refresh|daily"]', '#cfg-maxAtt', '[data-area=priority]', '[data-area=global]', '[data-area=elig]', '[data-area=reps]', '[data-area=outcomes] [data-outcome="Left VM"]', '[data-area=mail]']) await expect(a.locator(s).first(), s).toBeVisible();
     // gone: the two fixed choices and the catalog, and the "Fixed in this version" title
     for (const s of ['#cfg-first', '#cfg-more', '[data-v^="endDay|"]', '[data-v^="reactivateReset|"]']) await expect(a.locator(s), s).toHaveCount(0);
     await expect(a.locator('#main')).not.toContainText('Fixed in this version');
     await expect(a.locator('#main')).not.toContainText('Call outcomes');
+    await expect(a.locator('#main')).not.toContainText(/Manuel|pending with|n8n/);
     await expect(a.locator('[data-area=global]')).toContainText('goes back to the pool');
     await expect(a.locator('[data-area=elig]')).toContainText('keeps its attempts');
     await expect(a.locator('[data-area=priority]')).toContainText('Callbacks go first');
     // the criteria the priorities had are named nowhere
     await expect(a.locator('#main')).not.toContainText('Permit Status: Issued');
-    // the daily emails sit beside the attempts
-    const w = (await a.locator('[data-area=attempts]').boundingBox())!, m = (await a.locator('[data-area=mail]').boundingBox())!;
-    expect(Math.abs(w.y - m.y)).toBeLessThan(2);
-    expect(m.x).toBeGreaterThan(w.x + w.width - 1);
+    // one block under the other, in this order
+    const y = async (s: string) => (await a.locator(s).boundingBox())!.y, ys = [await y('[data-area=reps]'), await y('[data-area=attempts]'), await y('[data-area=outcomes]'), await y('[data-area=mail]'), await y('[data-rules-part=fixed]')];
+    expect(ys).toEqual([...ys].sort((p, q) => p - q));
   });
   test('the removed pages: old links open Reports; Data and How it works are gone', async ({ browser }) => {
     const a = await page(browser, 'admin', '/mgr/perf');
@@ -389,6 +394,15 @@ test.describe('7. Layout', () => {
     const card = a.locator('.repc').first();
     const gap = (await card.locator('.bar').boundingBox())!.y - ((await card.locator('.repc-prog').boundingBox())!.y + (await card.locator('.repc-prog').boundingBox())!.height);
     expect(gap).toBeGreaterThanOrEqual(7);
+  });
+  test('a manager in a rep’s list: the top bar keeps their own account, and a notice says whose list it is', async ({ browser }) => {
+    const a = await page(browser, 'andrew', '/mgr/reports');
+    await a.click('[data-act=viewas][data-v=may]');
+    await expect(a.locator('[data-viewing]')).toHaveText('Viewing Maya Torres’s list');
+    await expect(a.locator('#usermenu .av')).toHaveText('AV');
+    const m = await page(browser, 'maya', '/rep/fu');
+    await expect(m.locator('[data-viewing]')).toHaveCount(0);
+    await expect(m.locator('#usermenu .av')).toHaveText('MT');
   });
   test('the top bar shows whose account it is: name and role', async ({ browser }) => {
     for (const [u, name, role] of [['admin', 'Administrator', 'Administrator'], ['andrew', 'Andrew Vaitkevicius', 'Manager'], ['maya', 'Maya Torres', 'Sales rep']]) {

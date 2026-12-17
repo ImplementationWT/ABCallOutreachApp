@@ -16,8 +16,16 @@ export function Avatar({ k, sm }: { k: PersonKey; sm?: boolean }) {
   const p = PEO[k];
   return p ? <span className={`av ${p.c} ${sm ? 'sm' : ''}`} title={p.n}>{p.i}</span> : null;
 }
-export function PageHeader({ t, sub, acts }: { t: string; sub?: React.ReactNode; acts?: React.ReactNode }) {
-  return <div className="op-h"><div><h1>{t}</h1>{sub ? <p>{sub}</p> : null}</div>{acts ? <div className="acts">{acts}</div> : null}</div>;
+/** A "?" with the explanation that does not fit in one line. */
+export function Help({ children }: { children: React.ReactNode }) {
+  return <details className="help" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}><summary aria-label="How this works" title="How this works">?</summary><div>{children}</div></details>;
+}
+export function Switch({ on: v, label, disabled, ...rest }: { on: boolean; label: string; disabled?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" role="switch" className="switch" aria-checked={v} aria-label={label} disabled={disabled} {...rest} />;
+}
+/** sub: one line, what the screen is for. more: how it works, behind a "?". */
+export function PageHeader({ t, sub, more, acts }: { t: string; sub?: React.ReactNode; more?: React.ReactNode; acts?: React.ReactNode }) {
+  return <div className="op-h"><div><div className="op-t"><h1>{t}</h1>{more ? <Help>{more}</Help> : null}</div>{sub ? <p>{sub}</p> : null}</div>{acts ? <div className="acts">{acts}</div> : null}</div>;
 }
 /** KPI rows: equal columns that fill the width and line up when they wrap to a second row. */
 export const KPI_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))]';
@@ -70,7 +78,7 @@ export function paged<T>(k: string, rows: T[]) {
   return { rows: rows.slice(i * st.n, (i + 1) * st.n), pager: <Pager k={k} total={rows.length} i={i} n={st.n} pages={pages} /> };
 }
 export function Pager({ k, total, i, n, pages }: { k: string; total: number; i: number; n: number; pages: number }) {
-  if (!total) return null;
+  if (total <= PAGE_SIZES[0]) return null; // one page at any size
   const from = i * n + 1, to = Math.min(total, (i + 1) * n);
   return <div className="flex flex-wrap items-center gap-[8px] mt-[10px] text-[13px] text-muted" data-pager={k}>
     <span className="tabular-nums">{from.toLocaleString('en-US')}–{to.toLocaleString('en-US')} of {total.toLocaleString('en-US')}</span>

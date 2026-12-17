@@ -6,13 +6,13 @@ import type React from 'react';
 import { useId, useLayoutEffect, useState } from 'react';
 import { applyRoute, routeOf, type Route } from '@/lib/state/navigation';
 import { loadState, useData } from '@/lib/state/persist';
-import { useMe } from '@/lib/state/auth';
+import { getMe, useMe } from '@/lib/state/auth';
 import { canOpen, homeOf } from '@/lib/auth/roles';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { APP_FASE, S, bump, useApp, type AppKey } from '@/lib/state/store';
-import { PhaseBanner } from '@/components/ui';
-import { DAY, REPS } from '@/lib/domain';
+import { Icon, PhaseBanner } from '@/components/ui';
+import { DAY, REPS, nameOf } from '@/lib/domain';
 import { RepSide, RepPages } from '@/components/rep';
 import { MgrSide, MgrPages } from '@/components/mgr';
 import { PrpSide, PrpPages, PrpRecord } from '@/components/prp';
@@ -39,7 +39,10 @@ function renderApp(k: AppKey) {
   const det = S.det[k];
   if (det && vw.det) body = vw.det(det);
   else { const Pg = vw.pages[S.page[k]] || Object.values(vw.pages)[0]; body = <Pg key={S.page[k]} />; }
-  return <div className={`oapp ${SIDEBAR}`}><aside className="sb">{vw.side()}</aside><div className="op">{APP_FASE[k] === 'luego' ? <PhaseBanner /> : null}{body}</div></div>;
+  const other = k === 'rep' && getMe()?.person !== S.user;
+  return <div className={`oapp ${SIDEBAR}`}><aside className="sb">{vw.side()}</aside><div className="min-w-0 flex flex-col [&>.op]:flex-1">
+    {other ? <div className="viewing" role="status" data-viewing><Icon n="eye" s={16} /><span>Viewing <b>{nameOf(S.user)}’s</b> list</span></div> : null}
+    <div className="op">{APP_FASE[k] === 'luego' ? <PhaseBanner /> : null}{body}</div></div></div>;
 }
 
 /* With cacheComponents, Next keeps up to 3 previous routes mounted and hidden (<Activity>). Their

@@ -38,7 +38,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     const url = urlOf();
     const pending = url !== pathname;
     if (pending) { markApplied(); router.push(url, { scroll: false }); }
-    document.title = `${brand.emp}, call center demo v1`;
+    document.title = `${brand.emp} · Call Outreach`;
     if (S.top && !pending) { if (main.current) main.current.scrollTop = 0; S.top = false; }
     if (S.hl) {
       const el = document.querySelector<HTMLElement>(`[data-hl="${S.hl}"]`);

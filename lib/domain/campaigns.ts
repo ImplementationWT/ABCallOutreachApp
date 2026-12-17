@@ -10,7 +10,7 @@ import type { RepKey } from './people';
 
 export type CampStatus = 'active' | 'paused' | 'ended';
 export const CAMP_ST: Record<CampStatus, { n: string; tone: string }> = {
-  active: { n: 'Active', tone: 'green dot' }, paused: { n: 'Paused', tone: 'amber' }, ended: { n: 'Ended', tone: 'ink' },
+  active: { n: 'Active', tone: 'green dot' }, paused: { n: 'Paused', tone: 'amber' }, ended: { n: 'Ended', tone: '' },
 };
 export type Campaign = {
   k: string;

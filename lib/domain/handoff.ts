@@ -148,9 +148,9 @@ export function handoffFromReply(body: unknown): { st: 'sent' | 'skipped'; deal:
 }
 
 export const HANDOFF_ST: Record<HandoffSt, { n: string; tone: string }> = {
-  pending: { n: 'Sending', tone: 'blue' },
+  pending: { n: 'Sending', tone: 'amber' },
   sent: { n: 'Deal created', tone: 'green' },
-  skipped: { n: 'Already in monday', tone: 'violet' },
+  skipped: { n: 'Already in monday', tone: '' },
   error: { n: 'Not sent', tone: 'red' },
 };
 

@@ -1,0 +1,83 @@
+/* ===== VISUAL RULES OF THE APP ===== Not from the artifact: it goes after its files and only reorders how
+ * the tokens and classes they define are used.
+ *   Buttons   .pri one main action per screen or card, .sec the rest, .dang what cannot be undone.
+ *   Color     green right or active, amber needs attention, red an error or a destructive action, gray
+ *             neutral or finished, blue information and links. Numbers are always ink.
+ *   Type      page title, section label (.rsec), card title, text.
+ *   Space     4, 8, 12, 16, 24 and 32 px. */
+@layer components {
+/* A picked option is soft green, never a solid block that looks like the main button */
+.seg[aria-pressed="true"],.tchip[aria-pressed="true"]{background:var(--g50); color:var(--g700); border-color:var(--g400)}
+.tchip[aria-pressed="true"] small{color:var(--g600); opacity:1}
+.seg:disabled{opacity:.5; cursor:not-allowed}
+.stat[aria-pressed="true"]{border-color:var(--g400); background:var(--g25); box-shadow:none}
+.ob[aria-pressed="true"]{border-color:var(--g500); background:var(--g50); color:var(--ink)}
+.ob[aria-pressed="true"] small{color:var(--muted); opacity:1}
+
+a.btn.sec{color:var(--ink)}
+
+/* On / off */
+.switch{position:relative; flex:none; width:44px; height:26px; border-radius:13px; background:var(--n200); transition:background .15s}
+.switch::after{content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:var(--sh-1); transition:left .15s}
+.switch[aria-checked="true"]{background:var(--g600)}
+.switch[aria-checked="true"]::after{left:21px}
+.switch:focus-visible{outline:2px solid var(--g600); outline-offset:2px}
+.switch:disabled{opacity:.5; cursor:not-allowed}
+
+/* Numbers in ink; only the change and the state have color */
+.stat.red b,.stat.amber b,.stat.green b,.stat.blue b{color:var(--ink)}
+.nav .cnt{background:var(--g50); color:var(--g700)}
+
+/* Page title with its "?" (the long explanation) */
+.op-t{display:flex; align-items:center; gap:8px}
+.help{position:relative; flex:none}
+.help>summary{list-style:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; border:1.5px solid var(--line-2); color:var(--muted); font-size:12.5px; font-weight:700; cursor:pointer}
+.help>summary::-webkit-details-marker{display:none}
+.help>summary:hover,.help[open]>summary{border-color:var(--g400); color:var(--g600); background:var(--g25)}
+.help>div{position:absolute; z-index:40; top:32px; left:-8px; width:min(380px,calc(100vw - 48px)); padding:12px 16px; border-radius:12px; background:var(--surface); border:1px solid var(--line-2); box-shadow:var(--sh-3); font-size:13.5px; line-height:1.5}
+@media (max-width:900px){ .help>div{left:auto; right:-8px} }
+
+/* Section labels: the same room in every screen */
+.rsec{margin:24px 0 12px}
+.op-h+.rsec{margin-top:0}
+.op-h+.toolbar .rsec,.toolbar>.rsec{margin:0}
+.empty-l{display:flex; align-items:center; gap:8px; min-height:32px; margin:0 4px 8px; font-size:13px; color:var(--muted)}
+.empty-l b{color:var(--ink)}
+
+/* Figures: four equal columns */
+.kpis4{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px}
+.kpis4 .stat{min-width:0}
+@media (max-width:1000px){ .kpis4{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+/* Reports: the rep cards fill the row; a single one lies flat */
+.reps.n1,.reps.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.reps.n1{grid-template-columns:minmax(0,1fr)}
+@media (min-width:1100px){
+  .reps.n1 .repc{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto; align-items:center; gap:32px; padding:16px 24px}
+  .reps.n1 .repc .h,.reps.n1 .repc .foot{margin:0}
+}
+@media (max-width:1000px){ .reps,.reps.n2{grid-template-columns:minmax(0,1fr)} }
+
+/* Tables: one row height, text to the left, numbers to the right, no wider than they need */
+.row:not(.head){min-height:60px}
+.ptbl td{height:52px; padding-block:8px}
+.row .n{text-align:right; font-variant-numeric:tabular-nums}
+.row .act{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end}
+.ptbl.fit{max-width:960px}
+.ptbl.fit .n{width:150px}
+@media (max-width:900px){ .row:not(.head){min-height:0} .row .n{text-align:left} .row .act{justify-content:flex-start} }
+
+/* Rules that always apply: folded */
+.fold{margin-top:24px}
+.fold>summary{display:flex; align-items:center; gap:8px; width:max-content; cursor:pointer; list-style:none; margin:0 0 12px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary svg{transition:transform .15s; color:var(--muted)}
+.fold[open]>summary svg{transform:rotate(90deg)}
+.am-b>.rsec{margin-top:0}
+
+/* Whose list a manager is looking at */
+.viewing{display:flex; align-items:center; gap:8px; padding:8px 32px; font-size:13.5px; background:var(--b50); color:var(--b700); border-bottom:1px solid var(--b100)}
+@media (max-width:900px){ .viewing{padding-inline:16px} }
+}
+/* Outside the layer, like the rest of the matrix (mgr-layout.css) */
+.am .am-rep>span{font-size:15.5px}

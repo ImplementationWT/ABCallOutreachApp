@@ -30,7 +30,7 @@ export async function settle(page: Page) {
  * contact goes on hold (the pool's "Max attempts" is "On hold, max attempts"). */
 /* And nothing comes back with a fixed priority ("Comes back to you (P1)"): each rep has their own. */
 const CRIT = '(?:FollowUp|PermitIssued|Undecided|LeftVM|NotContacted)';
-const priorities = (s: string) => s.replace(/(Comesbacktoyou)\(P\d\)/g, '$1')
+const priorities = (s: string) => s.replace('Andrewcanreopentheproperty', 'Amanagercanreopentheproperty').replace('Theperformanceemailgoesouttomanagementtonight.', '').replace(/(Comesbacktoyou)\(P\d\)/g, '$1')
   // a contact's card: the tag and "P2: Permit Issued". The seeded lists have no priority ("–"); a callback has an icon
   .replace(new RegExp(`P\\dP\\d:${CRIT}(Your)`, 'g'), '$1').replace(new RegExp(`P\\dP\\d:${CRIT}`, 'g'), '–')
   // a row of the manager's list

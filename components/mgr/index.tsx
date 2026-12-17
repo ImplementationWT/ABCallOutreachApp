@@ -4,7 +4,7 @@
 import type React from 'react';
 import {
   AUDIENCES, AUDS, C, CALLS, CAMPS, CFG, DAY, LEADS, P, TODAY,
-  CAMP_ST, HANDOFF_ST, audName, campName, inCampaign, canRetry, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nowPT,
+  CAMP_ST, HANDOFF_ST, audName, campName, inCampaign, canRetry, dupCheck, first, fmtPT, fmtS, fmtT, fmtUS, handoffOf, nice, nowPT,
   type RepKey,
 } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
@@ -32,7 +32,7 @@ function MgrLeads() {
   const l = LEADS.slice().sort((a, b) => b.at.localeCompare(a.at)), pg = paged('leads', l);
   const retry = LEADS.filter(x => { const h = handoffOf(C(x.ct)); return x.src !== 'Inbound' && !!h && canRetry(h, now); }).length;
   return <>
-    <PageHeader t="Hand-offs to sales" sub="The rep’s job is to find interest and pass it on. Every Potential Lead goes to monday as a deal in Design | Build, through the n8n workflow. A send that fails is tried again 3 times; if it still fails, the error shows here and you can send it again. A contact that already has a deal is never sent twice. Inbound calls taken by the office are here too, and their properties stay out of outbound lists."
+    <PageHeader t="Hand-offs to sales" sub="Every interested owner, and their deal in monday." more="Each lead becomes a deal in Design | Build, in monday. If it cannot be sent, the app tries again by itself; if it still fails, the reason shows here and you can send it again. A contact with a deal is never sent twice. Calls the office took are here too, and their properties stay out of the call lists."
       acts={<button className="btn sec" {...on('syncreload')}><Icon n="refresh" s={15} />Reload</button>} />
     {retry ? <div className="nextstep red mb-[12px]" data-handoff-alert><span className="ic"><Icon n="refresh" s={17} /></span><div><b>{retry} lead{retry === 1 ? '' : 's'} not in monday yet</b><small>The send failed or is stuck. Check the error in the monday column and send it again.</small></div></div> : null}
     <div className="rows" data-handoffs>
@@ -41,9 +41,9 @@ function MgrLeads() {
         const p = P(x.prop), c = C(x.ct), h = x.src === 'Inbound' ? null : handoffOf(c);
         return <div key={x.k} className={`row ${x.fresh || h?.st === 'error' ? 'alert' : ''} ${x.fresh ? 'bg-g25' : ''} ${LEAD_COLS}`} {...on('openprop', p.k)} data-handoff={h ? x.ct : undefined} data-st={h?.st}>
           <div className="cell"><b>{x.k}</b></div>
-          <div className="t"><b>{p.addr || "No address"}</b><small>{AUDS[p.aud].s}, {p.permit === 'None' ? 'no permit' : p.permit}</small></div>
-          <div className="t"><b className="font-semibold">{c.n}</b><small>{x.out}</small></div>
-          <div className="cell">{x.src === 'Inbound' ? <Pill t="Inbound, office" cls="blue" /> : <Pill t={'Outbound, ' + first(x.rep)} cls="green" />}</div>
+          <div className="t"><b>{nice(p.addr) || "No address"}</b><small>{AUDS[p.aud].s}, {p.permit === 'None' ? 'no permit' : p.permit}</small></div>
+          <div className="t"><b className="font-semibold">{nice(c.n)}</b><small>{x.out}</small></div>
+          <div className="cell">{x.src === 'Inbound' ? <Pill t="Inbound, office" /> : <Pill t={'Outbound, ' + first(x.rep)} />}</div>
           <div className="cell" data-lead-monday={h?.st ?? ''}><MondayCell src={x.src} h={h} ct={x.ct} now={now} /></div>
           <div className="cell">{fmtS(x.at)}<small>{fmtT(x.at)}</small></div>
           <div className="cell muted">{x.note || ''}</div>
@@ -61,7 +61,7 @@ function MondayCell({ src, h, ct, now }: { src: string; h: ReturnType<typeof han
   return <>
     <Pill t={HANDOFF_ST[h.st].n} cls={HANDOFF_ST[h.st].tone} />
     {h.deal ? <small>Deal {h.deal}, {fmtPT(h.at)}</small> : <>
-      {h.err ? <small className="text-[var(--r700)]" data-handoff-err>{h.err}</small> : <small>Waiting for n8n</small>}
+      {h.err ? <small className="text-[var(--r700)]" data-handoff-err>{h.err.replace(/^n8n/, 'The monday connection').replaceAll('n8n', 'the monday connection')}</small> : <small>Waiting for monday</small>}
       <small>{fmtPT(h.at)}{h.tries ? `, ${h.tries} attempt${h.tries === 1 ? '' : 's'}` : ''}</small>
     </>}
     {canRetry(h, now) && can('mgr.manage') ? <button className="btn sec sm mt-[4px]" {...on('handoffretry', ct)}><Icon n="refresh" s={14} />Retry</button> : null}
@@ -70,8 +70,8 @@ function MondayCell({ src, h, ct, now }: { src: string; h: ReturnType<typeof han
 
 /* ----- Campaign Management (permanent campaigns: active until paused or ended) -----
  * The audiences first, then every campaign in one list (active, then paused, then ended), filtered
- * by audience. Each row: edit, pause or resume, and end, as icon buttons. */
-const CAMP_COLS = 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_110px_100px_140px_120px]';
+ * by audience. Each row: edit, pause or resume, and end. */
+const CAMP_COLS = 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_80px_90px_140px_218px]';
 const ST_ORDER: Record<string, number> = { active: 0, paused: 1, ended: 2 };
 /** Contacts reserved today for the campaign's reps that are in its audiences. */
 const reservedIn = (c: (typeof CAMPS)[number]) => c.reps.reduce((a, r) => a + (DAY[r]?.list ?? []).filter(k => inCampaign(c.auds, C(k), C(k).res?.aud)).length, 0);
@@ -86,12 +86,12 @@ function CampRow({ c }: { c: (typeof CAMPS)[number] }) {
     <div className="cell flex gap-[4px]">{c.reps.map(r => <Avatar key={r} k={r} sm />)}</div>
     <div className="cell"><Pill t={st.n} cls={st.tone} /></div>
     <div className="cell">{c.status === 'active' ? `${reservedIn(c)} reserved today` : 'No new assignments'}<small>{calls} calls today</small></div>
-    <div className="cell flex-row gap-[6px] justify-end">{man && c.status !== 'ended' ? <>
-      <button className="ibtn" {...on('campedit', c.k)} aria-label={`Edit ${name}`} title="Edit"><Icon n="edit" s={15} /></button>
+    <div className="cell act">{man && c.status !== 'ended' ? <>
+      <button className="btn sec sm" {...on('campedit', c.k)} aria-label={`Edit ${name}`}>Edit</button>
       {c.status === 'active'
-        ? <button className="ibtn" {...on('camppause', c.k)} aria-label={`Pause ${name}`} title="Pause"><Icon n="pause" s={15} /></button>
-        : <button className="ibtn go" {...on('campresume', c.k)} aria-label={`Resume ${name}`} title="Resume"><Icon n="play" s={15} /></button>}
-      <button className="ibtn red" {...on('campend', c.k)} aria-label={`End ${name}`} title="End"><Icon n="stop" s={14} /></button>
+        ? <button className="btn sec sm" {...on('camppause', c.k)} aria-label={`Pause ${name}`} title="No new contacts until it is resumed">Pause</button>
+        : <button className="btn sec sm" {...on('campresume', c.k)} aria-label={`Resume ${name}`}>Resume</button>}
+      <button className="btn dang sm" {...on('campend', c.k)} aria-label={`End ${name}`} title="Ends it for good">End</button>
     </> : null}</div>
   </div>;
 }
@@ -101,7 +101,7 @@ function MgrCamps() {
     .sort((a, b) => ST_ORDER[a.status] - ST_ORDER[b.status] || (b.created || b.date || '').localeCompare(a.created || a.date || '') || a.k.localeCompare(b.k));
   const pg = paged('camps', rows);
   return <>
-    <PageHeader t="Campaign Management" sub="A campaign is a set of audiences and the reps who work it. It stays active until someone pauses or ends it, and several can be active at once. Each daily allocation takes the contacts of every active campaign of the rep together; a contact in two campaigns is assigned once." acts={<button className="btn pri" {...on('newcamp')}><Icon n="plus" s={15} />New campaign</button>} />
+    <PageHeader t="Campaign Management" sub="Who gets called, and by which reps." more="An audience is a group of contacts defined by filters. A campaign puts audiences and reps together. It stays active until someone pauses or ends it, and several can be active at once; a contact in two of them is assigned once." acts={<button className="btn pri" {...on('newcamp')}><Icon n="plus" s={15} />New campaign</button>} />
     <AudienceList />
     <h2 className="rsec">Campaigns</h2>
     <div className="toolbar" data-camp-filter><span className="sm muted">Audience</span><span className="segs">
@@ -119,28 +119,25 @@ const cfgChange = () => { if (!can('mgr.manage')) return; toast('Rule saved. The
 function Num({ k, v, w = 70 }: { k: string; v: number; w?: number }) {
   return <input className={`numin ${w === 62 ? 'w-[62px]' : 'w-[70px]'}`} type="number" min={0} defaultValue={v} readOnly={!can('mgr.manage')} {...inp('cfg.' + k)} onChange={cfgChange} id={'cfg-' + k} />;
 }
-function Rule({ icon, t, d, r, tag }: { icon: string; t: string; d: React.ReactNode; r?: React.ReactNode; tag?: React.ReactNode }) {
-  return <div className="rule"><span className="ic2"><Icon n={icon} s={15} /></span><div><b>{t}</b> {tag}<br /><span className="sm muted">{d}</span></div><div className="r flex-none whitespace-nowrap [&_.segs]:flex-nowrap">{r}</div></div>;
+function Rule({ icon, t, d, r }: { icon: string; t: string; d: React.ReactNode; r?: React.ReactNode }) {
+  return <div className="rule"><span className="ic2"><Icon n={icon} s={15} /></span><div><b>{t}</b><br /><span className="sm muted">{d}</span></div><div className="r flex-none whitespace-nowrap [&_.segs]:flex-nowrap">{r}</div></div>;
 }
 /* ===== Global Assignment Rules: every rule of the engine on one page =====
  * First what can be changed (Outreach Manager: change, mgr.manage), then the rules that are fixed.
  * Campaigns are on their own page (Campaign Management). */
 function MgrRules() {
   const dup = dupCheck();
-  const eligRows: [string, string, string, React.ReactNode][] = [['ban', 'Not on Do Not Call or suppression lists', 'National registry filter is confirmed by AB.', ''], ['hand', 'Not already an AB client or in an active sale', 'Cross check with the Deals and Active Leads boards by phone, email and address, and with inbound calls.', ''], ['ban', 'Not removed by another contact of the property', 'One no, or one lead, takes the rest of the house out.', <Pill key="m" t="Manuel’s rule" cls="blue" />], ['call', 'Valid and callable phone', 'A Wrong Number marks that number and is not an attempt; with no other number the contact waits.', ''], ['flag', 'Under the max attempts', `After ${CFG.maxAtt} attempts the contact leaves the lists.`, ''], ['cal', 'Due according to the last result', 'Each call outcome sets when the contact can be called again.', '']];
+  const eligRows: [string, string, string][] = [['ban', 'Not on Do Not Call or suppression lists', 'The national registry and AB’s own list.'], ['hand', 'Not already an AB client or in an active sale', 'Cross check with the Deals and Active Leads boards by phone, email and address, and with inbound calls.'], ['ban', 'Not removed by another contact of the property', 'One no, or one lead, takes the rest of the household out.'], ['call', 'Valid and callable phone', 'A Wrong Number marks that number and is not an attempt; with no other number the contact waits.'], ['flag', 'Under the max attempts', `After ${CFG.maxAtt} attempts the contact leaves the lists.`], ['cal', 'Due according to the last result', 'Each call outcome sets when the contact can be called again.']];
   return <>
     <RepPriorities />
-    <h2 className="rsec mt-[22px]" data-rules-part="change">Other rules you can change</h2>
-    <div className="grid2">
-      <div className="card p-[6px_4px] self-start" data-area="attempts"><h3 className="p-[10px_14px_0]"><Icon n="flag" s={16} />Attempts and list</h3>
-        <Rule icon="flag" t="Max attempts per contact" d="Every call counts except Wrong Number. At the max the contact goes on hold; a follow-up set on the last attempt is kept." r={<><Num k="maxAtt" v={CFG.maxAtt} /><span className="sm muted">calls</span></>} />
-        <Rule icon="refresh" t="List refresh" d="Daily is what the engine does. Weekly is pending with Andrew: the engine does not use it yet." r={<span className="segs">{['daily', 'weekly'].map(k => <button key={k} className="seg" {...on('cfgset', `refresh|${k}`)} aria-pressed={CFG.refresh === k}>{k === 'daily' ? 'Daily' : 'Weekly'}</button>)}</span>} />
-      </div>
-      <DailyMail />
-    </div>
+    <section data-area="attempts" data-rules-part="change"><h2 className="rsec">Workload</h2><div className="card p-[4px]">
+      <Rule icon="flag" t="Max attempts per contact" d="Every call counts except Wrong Number. At the max the contact goes on hold; a follow-up set on the last attempt is kept." r={<><Num k="maxAtt" v={CFG.maxAtt} /><span className="sm muted">calls</span></>} />
+      <Rule icon="refresh" t="List refresh" d="When the lists are built again." r={<span className="segs"><button className="seg" {...on('cfgset', 'refresh|daily')} aria-pressed={CFG.refresh !== 'weekly'}>Daily</button><button className="seg" disabled title="Coming soon" aria-pressed={CFG.refresh === 'weekly'}>Weekly</button></span>} />
+    </div></section>
     <OutcomeRules />
+    <DailyMail />
 
-    <div className="grid2 mt-[18px]" data-rules-part="fixed">
+    <details className="fold" data-rules-part="fixed"><summary><Icon n="chr" s={16} /><h2 className="rsec m-0">Rules that always apply</h2></summary><div className="grid2">
       <div>
         <div className="card p-[6px_4px]" data-area="priority"><h3 className="p-[10px_14px_0]"><Icon n="list" s={16} />Priorities</h3>
           <Rule icon="cal" t="Callbacks go first" d="Follow-ups, on the date and time the rep set, and undecided contacts when their wait is over. They go to the same rep and count in the day’s capacity, even above it." r="" />
@@ -154,14 +151,14 @@ function MgrRules() {
           <Rule icon="users" t="No duplicates" d="A contact is in one list only, even when it is in two campaigns. A property and all its contacts stay with one rep for the day, and a phone number shared by two people is given once a day." r={<Pill t={`Same house, two reps today: ${dup}`} cls={dup ? 'red' : 'green'} />} />
           <Rule icon="shuffle" t="Even split" d="When two reps have the same audience, they take its properties in turns." r="" />
           <Rule icon="logout" t="Not called at the end of the day" d="When the rep ends the workday, what was not called goes back to the pool." r="" />
-          <Rule icon="clock" t="Calling hours" d={CFG.hours + '. Shown to the team; the app does not block calls outside these hours yet.'} r="" />
+          <Rule icon="clock" t="Calling hours" d={CFG.hours + '.'} r="" />
         </div>
       </div>
       <div className="card p-[6px_4px] self-start" data-area="elig"><h3 className="p-[10px_14px_0]"><Icon n="shield" s={16} />Eligibility, checked in this order</h3>
-        {eligRows.map(([i, t, d, tg], ix) => <Rule key={ix} icon={i} t={t} d={d} r="" tag={tg} />)}
+        {eligRows.map(([i, t, d], ix) => <Rule key={ix} icon={i} t={t} d={d} r="" />)}
         <Rule icon="refresh" t="Reactivating an on-hold contact" d="Its rep or the Outreach Manager puts it back in the pool. It keeps its attempts and starts a new round." r="" />
       </div>
-    </div>
+    </div></details>
   </>;
 }
 

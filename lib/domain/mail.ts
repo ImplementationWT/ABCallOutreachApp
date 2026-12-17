@@ -11,6 +11,7 @@ import { dialable } from './phone';
 import { profileOf } from './profiles';
 import { appCallSource, dailyReport } from './report';
 import { CFG, type MailRules } from './rules';
+import { nice } from './text';
 
 export type Mail = { to: string; subject: string; html: string };
 export const mailRules = (): MailRules => ({ summary: false, lists: false, to: [], ...CFG.mail });
@@ -35,7 +36,7 @@ export function summaryMail(to: string[], appUrl: string, day = TODAY): Mail {
 export function listMail(rep: RepKey, to: string, appUrl: string): Mail {
   const l = openOf(rep), own = l.filter(c => ownerOf(c) === rep), pr = profileOf(rep);
   const rows = l.slice().sort((a, b) => callRank(a, rep) - callRank(b, rep)).map(c => [
-    c.n, fullAddr(P(c.prop)), dialable(c).map(p => p.n).join(', '),
+    nice(c.n), fullAddr(P(c.prop)), dialable(c).map(p => p.n).join(', '),
     c.fuAt && c.fuAt.slice(0, 10) === TODAY ? `Call back at ${fmtT(c.fuAt)}` : ownerOf(c) === rep ? `Your ${c.out!.toLowerCase()}` : c.res?.pri ?? '', audienceSplit(c).main?.n ?? '', c.out ? `${c.out}, ${fmtS(c.lastAt)}` : 'Never called',
   ]);
   const more = pr && l.length < pr.cap ? ` More arrive in batches during the day, up to ${pr.cap}.` : '';

@@ -2,7 +2,7 @@
 /* MODALS of the Outreach Manager (artifact/app.html): replist, reassign, newcamp; endcamp (permanent campaigns);
  * ctedit, a contact's modal (components/prp/contact.tsx). */
 import type React from 'react';
-import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, REPS, callRank, campName, first, listOf, openOf, ownerOf, nameOf, type Contact, type RepKey } from '@/lib/domain';
+import { AUDIENCES, AUDS, CALLS, audName, CAMPS, DAY, P, REPS, callRank, campName, first, listOf, nice, openOf, ownerOf, nameOf, type Contact, type RepKey } from '@/lib/domain';
 import { inp, on } from '@/lib/state/actions';
 import type { Modal } from '@/lib/state/store';
 import { OutPill, Pill, PrTag, paged } from '@/components/ui';
@@ -14,7 +14,7 @@ export type ModalDef = { t: string; s?: string; wide?: boolean; body: React.Reac
 
 export const MODALS: Record<string, (m: Modal) => ModalDef> = {
   /* Not in the artifact: the signed-in user's account (change password, log out). */
-  account: () => ({ t: 'Account', s: 'Your user for the Call Center', body: <AccountPanel /> }),
+  account: () => ({ t: 'Account', s: 'Your user and password', body: <AccountPanel /> }),
   /* A contact, to see and edit (Properties → Contacts, or Edit on a property's contact card). */
   ctedit: ctEditModal,
   aud: audienceModal, inis: initiativesModal,
@@ -26,9 +26,9 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
         const p = P(c.prop), dn = DAY[r].done[c.k], cl = dn && CALLS.find(x => x.id === dn);
         return <div key={c.k} className="row grid-cols-[40px_minmax(0,1.3fr)_minmax(0,1fr)_170px]">
           <span><PrTag c={c} sm /></span>
-          <div className="t"><b>{c.n}</b><small>{p.addr || "No address"}, {AUDS[p.aud].s}</small></div>
+          <div className="t"><b>{nice(c.n)}</b><small>{nice(p.addr) || "No address"}, {AUDS[p.aud].s}</small></div>
           <div className="cell">{ownerOf(c) === r ? c.out : audName(c.res?.aud ?? '') || 'No priority'}<small>{ownerOf(c) === r ? 'Own, goes back to ' + first(r) : 'Any rep'}</small></div>
-          <div className="cell">{cl ? <OutPill o={cl.out} /> : c.stop ? <Pill t="Removed" cls="red" /> : <Pill t="To call" />}</div>
+          <div className="cell">{cl ? <OutPill o={cl.out} /> : c.stop ? <Pill t="Removed" /> : <Pill t="To call" />}</div>
         </div>;
       })}</div>{pg.pager}</>,
       foot: <button className="btn sec" {...on('mclose')}>Close</button>,
@@ -65,7 +65,7 @@ export const MODALS: Record<string, (m: Modal) => ModalDef> = {
     return {
       t: `End ${c ? campName(c) : 'campaign'}`, s: 'Ending is final: no new contacts are assigned from it. Calls, follow-ups and leads stay in the history.',
       body: <p className="sm">Contacts already in today’s lists stay there. Follow-ups set in this campaign keep coming back to their rep while that rep works another active campaign.</p>,
-      foot: <><button className="btn sec" {...on('mclose')}>Cancel</button><button className="btn pri" {...on('campenddone')}>End campaign</button></>,
+      foot: <><button className="btn sec" {...on('mclose')}>Cancel</button><button className="btn dang" {...on('campenddone')}>End campaign</button></>,
     };
   },
 };

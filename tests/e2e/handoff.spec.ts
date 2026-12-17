@@ -118,7 +118,7 @@ test('n8n failing: the save is kept, 3 retries, then the error is in Hand-offs t
   await expect(page.locator('[data-handoff-alert]')).toContainText('not in monday yet');
   const row = page.locator(`[data-handoff="${c.ct}"]`);
   await expect(row).toHaveAttribute('data-st', 'error');
-  await expect(row.locator('[data-handoff-err]')).toHaveText('n8n failed at monday: create deal: Column not found');
+  await expect(row.locator('[data-handoff-err]')).toHaveText('The monday connection failed at monday: create deal: Column not found');
   await expect(row).toContainText('4 attempts');
   n8n.got = [];
   await row.locator('button', { hasText: 'Retry' }).click();

@@ -8,29 +8,30 @@ import type { Modal } from '@/lib/state/store';
 import { Icon, Pill } from '@/components/ui';
 import type { ModalDef } from './modals';
 
-const COLS = 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.8fr)_110px_120px_110px_44px]';
+const COLS = 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.8fr)_90px_120px_120px_44px]';
 const num = (n: number) => n.toLocaleString('en-US');
 
 export function AudienceList() {
   const man = can('mgr.manage'), n = countAudiences(AUDIENCES);
-  return <section className="mb-[18px]" data-audiences>
-    <div className="toolbar"><h2 className="rsec m-0">Audiences</h2><span className="sp" />
+  return <section data-audiences>
+    <div className="toolbar"><h2 className="rsec">Audiences</h2><span className="sp" />
       {man ? <><button className="btn sec sm" {...on('iniedit')}>Initiatives</button><button className="btn sec sm" {...on('newaud')}><Icon n="plus" s={14} />New audience</button></> : null}</div>
     {initiatives().map(ini => {
       const l = AUDIENCES.filter(a => a.ini === ini);
+      if (!l.length) return <p className="empty-l" key={ini} data-ini={ini}><b>{ini}</b> · no audiences yet{man ? <button className="btn sec sm" {...on('newaud', ini)} aria-label={`Add an audience to ${ini}`}><Icon n="plus" s={14} />Add</button> : null}</p>;
       return <div className="grp" key={ini} data-ini={ini}>
         <div className="grp-h"><i />{ini}<span className="n">{l.length}</span></div>
-        {l.length ? <div className="rows">
-          <div className={`row head ${COLS}`}><span>Audience</span><span>Who is in it</span><span>Contacts</span><span>Eligible today</span><span>Status</span><span /></div>
+        <div className="rows">
+          <div className={`row head ${COLS}`}><span>Audience</span><span>Who is in it</span><span className="n">Contacts</span><span className="n">Eligible today</span><span className="pl-[16px]">Status</span><span /></div>
           {l.map(a => <div key={a.k} className={`row ${COLS}`} data-audience={a.k}>
             <div className="t"><b>{a.n}</b></div>
             <div className="cell whitespace-normal">{filterText(a)}</div>
-            <div className="cell"><b>{num(n[a.k].all)}</b><small className="min-[901px]:hidden">contacts</small></div>
-            <div className="cell"><b>{num(n[a.k].ok)}</b><small className="min-[901px]:hidden">eligible today</small></div>
-            <div className="cell"><Pill t={a.active ? 'Active' : 'Inactive'} cls={a.active ? 'green dot' : ''} /></div>
+            <div className="cell n"><b>{num(n[a.k].all)}</b><small className="min-[901px]:hidden">contacts</small></div>
+            <div className="cell n"><b>{num(n[a.k].ok)}</b><small className="min-[901px]:hidden">eligible today</small></div>
+            <div className="cell min-[901px]:pl-[16px]"><Pill t={a.active ? 'Active' : 'Inactive'} cls={a.active ? 'green dot' : ''} /></div>
             <div className="cell">{man ? <button className="ibtn" {...on('audedit', a.k)} aria-label={`Edit audience ${a.n}`} title="Edit"><Icon n="edit" s={15} /></button> : null}</div>
           </div>)}
-        </div> : <p className="sm muted m-[0_4px]">No audiences yet.</p>}
+        </div>
       </div>;
     })}
   </section>;

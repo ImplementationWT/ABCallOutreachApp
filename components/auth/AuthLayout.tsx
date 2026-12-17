@@ -29,7 +29,7 @@ const POINTS = [
 export function AuthLayout({ title, sub, children }: { title: string; sub: React.ReactNode; children: React.ReactNode }) {
   return <div className="main h-full auth">
     <aside className="auth-side">
-      <div className="auth-brand"><span className="auth-mark"><AIcon n="headset" s={20} /></span><div><b>{brand.emp}</b><small>Call Center</small></div></div>
+      <div className="auth-brand"><span className="auth-mark"><AIcon n="headset" s={20} /></span><div><b>{brand.emp}</b><small>Call Outreach</small></div></div>
       <div className="auth-pitch">
         <h2>Every owner called, on the right day.</h2>
         <ul>{POINTS.map(p => <li key={p.b}><span><AIcon n={p.i} s={17} /></span><div><b>{p.b}</b><small>{p.t}</small></div></li>)}</ul>
@@ -38,7 +38,7 @@ export function AuthLayout({ title, sub, children }: { title: string; sub: React
     </aside>
     <section className="auth-main">
       <div className="login">
-        <div className="auth-brand auth-brand-sm"><span className="auth-mark"><AIcon n="headset" s={20} /></span><div><b>{brand.emp}</b><small>Call Center</small></div></div>
+        <div className="auth-brand auth-brand-sm"><span className="auth-mark"><AIcon n="headset" s={20} /></span><div><b>{brand.emp}</b><small>Call Outreach</small></div></div>
         <h1>{title}</h1>
         <p>{sub}</p>
         {children}
