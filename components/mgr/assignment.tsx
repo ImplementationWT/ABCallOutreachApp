@@ -1,53 +1,9 @@
 'use client';
-/* Global Assignment Rules: the sections that are not in the artifact. Assignment by rep (capacity and
- * audience percentages, lib/domain/profiles.ts), what each call result does, and the daily emails. */
-import { AUDIENCES, BATCH_MAX, BATCH_MIN, CFG, OUT, REPS, activeOutcomes, mailRules, nameOf, pctTotal, profileAuds, profileError, profileOf, type RepProfile } from '@/lib/domain';
+/* Global Assignment Rules: what each call result does, and the daily emails. Not in the artifact. */
+import { OUT, activeOutcomes, mailRules } from '@/lib/domain';
 import { dispatch, inp, on, setRecall } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
-import type { Modal } from '@/lib/state/store';
-import { Avatar, Icon, Pill } from '@/components/ui';
-import type { ModalDef } from './modals';
-
-export function RepAssignment() {
-  const auds = AUDIENCES.filter(a => REPS.some(r => profileAuds(r).includes(a) || CFG.reps?.[r]?.pct[a.k]));
-  const man = can('mgr.manage');
-  return <div className="card" data-area="reps"><h3><Icon n="users" s={16} />Assignment by rep</h3>
-    <p className="sm muted m-[0_0_10px]">With active percentages, a rep gets their own callbacks first and the rest of the day is split between their audiences. Without them, the rep follows the common volume and the strict P1 to P5 order.</p>
-    <div className="overflow-x-auto"><table className="ptbl"><tbody>
-      <tr><th>Rep</th><th className="n">Capacity</th><th className="n">Batch</th>{auds.map(a => <th key={a.k} className="n">{a.n}</th>)}<th>Status</th><th /></tr>
-      {REPS.map(r => {
-        const p = CFG.reps?.[r], act = profileOf(r);
-        return <tr key={r} data-profile={r}>
-          <td><span className="inline-flex items-center gap-[8px]"><Avatar k={r} sm />{nameOf(r)}</span></td>
-          <td className="n">{p ? p.cap : '–'}</td><td className="n">{p ? p.batch : '–'}</td>
-          {auds.map(a => <td key={a.k} className="n">{p ? `${p.pct[a.k] ?? 0}%` : '–'}</td>)}
-          <td>{act ? <Pill t="Active" cls="green dot" /> : p ? <Pill t={`Draft, ${pctTotal(p)}%`} cls="amber" /> : <Pill t="Common rule" />}</td>
-          <td className="n">{man ? <button className="ibtn" {...on('profedit', r)} aria-label={`Edit the assignment of ${nameOf(r)}`} title="Edit"><Icon n="edit" s={15} /></button> : null}</td>
-        </tr>;
-      })}
-    </tbody></table></div>
-  </div>;
-}
-
-export function profileModal(m: Modal): ModalDef {
-  const p: RepProfile = { cap: m.cap, batch: m.batch, pct: m.pct, on: true }, err = profileError(p), auds = profileAuds(m.r);
-  return {
-    t: `Assignment of ${nameOf(m.r)}`, s: 'The next allocation uses the change; contacts already in today’s list stay there.',
-    body: <>
-      <div className="frow">
-        <div><label className="lbl" htmlFor="profcap">Daily capacity</label><input className="numin" id="profcap" type="number" min={1} defaultValue={m.cap} {...inp('prof.cap')} /> <span className="sm muted">contacts, callbacks included</span></div>
-        <div><label className="lbl" htmlFor="profbatch">Each batch</label><input className="numin" id="profbatch" type="number" min={BATCH_MIN} max={BATCH_MAX} defaultValue={m.batch} {...inp('prof.batch')} /> <span className="sm muted">{BATCH_MIN} to {BATCH_MAX} contacts</span></div>
-      </div>
-      <label className="lbl">Share of each audience</label>
-      {auds.length ? <table className="ptbl"><tbody>
-        {auds.map(a => <tr key={a.k}><td><b>{a.n}</b><br /><span className="sm muted">{a.ini}</span></td><td className="n"><input className="numin" type="number" min={0} max={100} aria-label={`Percentage of ${a.n}`} defaultValue={m.pct[a.k] ?? 0} {...inp(`prof.pct.${a.k}`)} /> %</td></tr>)}
-        <tr className="tot"><td>Total</td><td className="n" data-pcttotal>{pctTotal(p)}%</td></tr>
-      </tbody></table> : <p className="sm muted m-0">This rep is in no campaign. Add them to one in Campaign Management first.</p>}
-      <p className="sm muted mt-[8px]">When an audience has no contacts left, its share goes to the rep’s other audiences. An audience at 0% is never used.</p>
-    </>,
-    foot: <><span className="l" role="status">{err ?? ''}</span><button className="btn sec" {...on('mclose')}>Cancel</button><button className="btn sec" {...on('profsave', 'draft')}>Save without activating</button><button className="btn pri" {...on('profsave', 'on')} disabled={!!err}>Save and activate</button></>,
-  };
-}
+import { Icon, Pill } from '@/components/ui';
 
 /** What each result does, from the outcome catalog; the waiting time can be changed. */
 export function OutcomeRules() {

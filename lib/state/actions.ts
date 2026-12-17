@@ -7,7 +7,7 @@
  */
 import type React from 'react';
 import {
-  AUDIENCES, C, CAMPS, CFG, DAY, DEFAULT_ORDER, EMAIL, FIELDS, OPS, audBy, audienceError, initiatives, mailRules, newAudKey, newProfile, profileAuds, profileError, type Cond, type RepProfile,
+  AUDIENCES, C, CAMPS, CFG, DAY, EMAIL, FIELDS, OPS, audBy, audienceError, emptyReason, initiatives, mailRules, newAudKey, type Cond,
   OUT, P, isLeadOut, isNoOut, PROPS, REPS, T0, TODAY,
   campName, campsOf, newCampKey, ctByName, ctsOf, fmtWD, isFinal, isoT, nowT, openOf,
   startDay, syncLog, D, addDays, iso, pacificDay, applyContactEdit, ctModal, nameOf, type CtPhone, type PhoneSt, type RepKey,} from '@/lib/domain';
@@ -33,7 +33,7 @@ export const registerDate = (k: string, fn: (v: string) => void) => { DK[k] = fn
 const KEEP_POP = ['pick', 'cal', 'calnav', 'pickset', 'calpick'];
 /** Actions that need a permission (the server checks the same when saving). */
 const NEED: Record<string, Perm> = {
-  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', newaud: 'mgr.manage', audedit: 'mgr.manage', audsave: 'mgr.manage', iniedit: 'mgr.manage', inisave: 'mgr.manage', profedit: 'mgr.manage', profsave: 'mgr.manage', mailset: 'mgr.manage', handoffretry: 'mgr.manage',
+  newcamp: 'mgr.manage', ncsave: 'mgr.manage', camppause: 'mgr.manage', campedit: 'mgr.manage', campresume: 'mgr.manage', campend: 'mgr.manage', campenddone: 'mgr.manage', reassign: 'mgr.manage', radone: 'mgr.manage', cfgset: 'mgr.manage', newaud: 'mgr.manage', audedit: 'mgr.manage', audsave: 'mgr.manage', iniedit: 'mgr.manage', inisave: 'mgr.manage', mailset: 'mgr.manage', handoffretry: 'mgr.manage',
   reopen: 'prp.edit', ctsave: 'prp.edit', ctphadd: 'prp.edit', ctphdel: 'prp.edit', viewas: 'mgr.view', replist: 'mgr.view',
 };
 export const denied = () => toast('You do not have permission for this');
@@ -60,7 +60,7 @@ export const on = (act: string, v?: string | number) => ({
   },
 });
 /** Props for an input: <input {...inp('srch.pool')}>. Bumps only where the artifact re-rendered. */
-const RERENDER_IN = ['srch', 'popq', 'ran', 'ncgoal', 'ncname', 'audtxt', 'audval', 'prof'];
+const RERENDER_IN = ['srch', 'popq', 'ran', 'ncgoal', 'ncname', 'audtxt', 'audval'];
 export const inp = (spec: string) => ({
   'data-in': spec,
   onInput: (e: React.FormEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -108,7 +108,7 @@ async function startWorkday(u: RepKey) {
   await loadState(true);
   const first = openOf(u).sort(queueSort)[0];
   S.sel[u] = first ? first.k : null;
-  toast(DAY[u].list.length ? `Workday started: ${DAY[u].list.length} contacts for today` : 'Workday started. No eligible contacts in your campaign today');
+  toast(DAY[u].list.length ? `Workday started: ${DAY[u].list.length} contacts for today` : `Workday started. ${emptyReason(u)?.t ?? 'No eligible contacts in your campaign today'}`);
 }
 A.reopenday = () => { void serverAct({ action: 'reopenday', rep: S.user }); return false; };
 /** Runs a server action (lib/db/work.ts), reloads the data and calls `then` with the answer. */
@@ -223,7 +223,7 @@ A.campend = v => { S.modal = { k: 'endcamp', c: v }; };
 A.campenddone = () => { const c = campBy(S.modal!.c); S.modal = null; if (!c || c.status === 'ended') return; c.status = 'ended'; c.since = TODAY; toast(`${campName(c)} ended. Its history is kept`); };
 /* ----- Audiences and initiatives (Campaign Management) ----- */
 const firstCond = (): Cond => ({ f: 'zone', op: 'is', v: [] });
-const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], order: [...DEFAULT_ORDER], script: '', offer: '', active: true, ...x }; };
+const audForm = (x: Record<string, unknown>) => { S.modal = { k: 'aud', ver: 0, n: '', ini: initiatives()[0] ?? '', any: [[firstCond()]], script: '', offer: '', active: true, ...x }; };
 A.newaud = () => audForm({});
 A.audedit = v => { const a = audBy(v); if (a) { const { k, ...x } = structuredClone(a); audForm({ ...x, edit: k }); } };
 /** "group|condition|value": the condition, and the value. */
@@ -243,9 +243,8 @@ A.auddelc = v => {
   if (!any[g].length) { if (any.length > 1) any.splice(g, 1); else any[g].push(firstCond()); }
   S.modal!.ver++;
 };
-A.audorder = v => { const o = S.modal!.order as string[]; S.modal!.order = o.includes(v) ? o.filter(x => x !== v) : [...o, v]; };
 A.audsave = () => {
-  const m = S.modal!, a = { n: m.n.trim(), ini: m.ini, any: m.any, order: m.order.length ? m.order : [...DEFAULT_ORDER], script: m.script.trim(), offer: m.offer.trim(), active: m.active };
+  const m = S.modal!, a = { n: m.n.trim(), ini: m.ini, any: m.any, script: m.script.trim(), offer: m.offer.trim(), active: m.active };
   const err = audienceError(a);
   if (err) { toast(err); return; }
   const cur = m.edit && audBy(m.edit);
@@ -267,15 +266,7 @@ A.inisave = () => {
   S.modal = null; toast('Initiatives saved');
 };
 
-/* ----- Assignment by rep, call results and daily emails (Global Assignment Rules) ----- */
-A.profedit = v => { const p = CFG.reps?.[v] ?? newProfile(); S.modal = { k: 'prof', r: v, cap: p.cap, batch: p.batch, pct: Object.fromEntries(profileAuds(v).map(a => [a.k, p.pct[a.k] ?? 0])) }; };
-IN.prof = (v, k) => { const n = Number(v) || 0, m = S.modal!; if (k.startsWith('pct.')) m.pct[k.slice(4)] = n; else m[k] = n; };
-A.profsave = v => {
-  const m = S.modal!, p: RepProfile = { cap: m.cap, batch: m.batch, pct: { ...m.pct }, on: v === 'on' }, err = p.on ? profileError(p) : null;
-  if (err) { toast(err); return; }
-  CFG.reps = { ...CFG.reps, [m.r]: p };
-  S.modal = null; toast(p.on ? `Percentages of ${nameOf(m.r)} active. The next allocation uses them` : `Draft saved: ${nameOf(m.r)} follows the common rule`);
-};
+/* ----- Call results and daily emails (Global Assignment Rules) ----- */
 /** Changes the waiting time of a call result in the catalog (saved by the server, like the rest of it). */
 export const setRecall = (name: string, x: { recallDays?: number; calendarDays?: boolean }) => {
   if (!can('mgr.manage')) { denied(); return; }

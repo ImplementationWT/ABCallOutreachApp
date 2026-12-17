@@ -3,7 +3,7 @@
  * the engine and the actions update them in place and the store re-renders after each action.
  * The seeded content is built in world.ts (artifact order); the app loads it from MongoDB (snapshot.ts).
  */
-import { AUDS, type AudKey } from './catalogs';
+import { AUDS, type AudKey, type Pri } from './catalogs';
 import { T0, addDays, iso, p2, getClock, isoT } from './dates';
 import type { PersonKey, RepKey } from './people';
 import type { Handoff } from './handoff';
@@ -35,8 +35,8 @@ export type Contact = {
   phones: Phone[]; email: string; out: string | null; lastAt: string | null; nextAt: string | null;
   att: number; rep: PersonKey | null; dnc: boolean; supp: boolean;
   stop: { why: string; by: string | null } | null;
-  /** aud: the audience it was assigned from (reps with percentages). */
-  res: { rep: RepKey; date: string; aud?: string } | null;
+  /** pri and aud: the rep's priority it was assigned from, and its audience (none in a callback). */
+  res: { rep: RepKey; date: string; aud?: string; pri?: Pri } | null;
   note: string;
   /** Date and time of the follow-up the contact asked for ('YYYY-MM-DDTHH:MM'); nextAt is its day. */
   fuAt?: string | null;

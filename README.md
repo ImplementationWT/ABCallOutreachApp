@@ -56,11 +56,11 @@ Comprobar la conexión: `GET /api/health/db`. Los e2e usan su propia base, `call
 | `call_log` | una llamada | `ct`, `rep + at`, `at` |
 | `hand_offs` | un Potential Lead pasado a ventas (outbound o inbound) | `prop`, `at` |
 | `reps` | una persona de los datos: un sales rep (`rep: true`, `active`) o alguien más (el manager, la oficina) | |
-| `rules` | las reglas de Andrew (un documento): también los porcentajes por rep (`reps`), las iniciativas (`inis`) y los correos (`mail`) | |
+| `rules` | las reglas de Andrew (un documento): también las prioridades por rep (`reps`), las iniciativas (`inis`) y los correos (`mail`) | |
 | `daily_metrics` | los totales de un rep en un día pasado | `day + rep` (único) |
 | `sync_log` | un envío a monday | `at` |
 | `app_meta` | contadores de ids | |
-| `audiences` | una audiencia: iniciativa, filtro (grupos Y/O), orden, guion y oferta | |
+| `audiences` | una audiencia: iniciativa, filtro (grupos Y/O), guion y oferta | |
 | `users` | un usuario: nombre, rol, permisos, a quién representa, contraseña cifrada, estado | `username` (único) |
 | `sessions` | una sesión abierta (hash del token) | `expiresAt` (TTL), `user` |
 
@@ -86,8 +86,8 @@ demo (Andrew y tres reps de ejemplo) en una base de demo o de pruebas; no se usa
 
 **Sales reps: ninguno está en el código.** Un usuario es sales rep cuando tiene Rep Workspace sin Outreach
 Manager (el rol Sales rep). Al crearlo o darle ese rol, `lib/db/reps.ts` crea su persona en `reps`, lo
-vincula y lo agrega a todas las campañas activas: recibe contactos del pool en la siguiente asignación, o al
-tocar Start Workday ese mismo día. Al desactivarlo o quitarle el rol, su rep queda inactivo: sale de las
+vincula y lo agrega a todas las campañas activas. Recibe contactos cuando se configuran sus prioridades en
+Global Assignment Rules. Al desactivarlo o quitarle el rol, su rep queda inactivo: sale de las
 listas y de Reports, deja de recibir contactos, y sus llamadas y leads conservan su nombre. Los nombres de la demo
 viven solo en `lib/domain/demo.ts` (semilla y pruebas); `tests/feat/dynamic-reps.test.ts` falla si aparece
 un rep fijo en el código de la app.

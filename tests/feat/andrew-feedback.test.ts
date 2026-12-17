@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUDIENCES, C, CALLS, CFG, DAY, P, applyMonday, audienceError, audienceReport, audienceSplit, appCallSource, countAudiences, elig, filterText, fromDocs, inAudience, initiatives,
-  listMail, listOf, mailRules, markWrong, profileError, profileOf, requestMore, saveOutcome, setToday, startAlloc, startNewDay, summaryMail, toDocs,
+  emptyReason, fromPct, listMail, listOf, mailRules, markWrong, profileError, profileOf, reassignOpen, requestMore, saveOutcome, setToday, startAlloc, startNewDay, summaryMail, toDocs,
   type Audience, type Cond, type ContactDoc, type Doc, type PropertyDoc, type RepProfile, type Snapshot,
 } from '../../lib/domain';
 import { itemOf, readBoard } from '../../lib/db/monday';
@@ -15,15 +15,16 @@ vi.mock('server-only', () => ({}));
 
 const json = <T,>(x: T) => JSON.parse(JSON.stringify(x)) as T;
 const cond = (f: string, op: string, ...v: string[]): Cond => ({ f, op, v });
-const aud = (k: string, any: Cond[][], o: Partial<Audience> = {}) => { const { k: _id, ...a } = { k, n: k, ini: 'Fire Rebuild', any, order: ['rank', 'waited'], active: true, ...o }; return { _id, ...a } as unknown as Doc; };
+const aud = (k: string, any: Cond[][], o: Partial<Audience> = {}) => { const { k: _id, ...a } = { k, n: k, ini: 'Fire Rebuild', any, active: true, ...o }; return { _id, ...a } as unknown as Doc; };
 const zone = (z: string) => [[cond('zone', 'is', z)]];
 const camp = (auds: string[], reps = ['may'], status = 'active', id = 'C-1'): Doc => ({ _id: id, status, auds, reps, goal: 1, pos: 0 });
-const prof = (pct: Record<string, number>, o: Partial<RepProfile> = {}): RepProfile => ({ cap: 200, batch: 50, pct, on: true, ...o });
+/** P1 to P5 in the order given; the rest, unassigned. */
+const prof = (pct: Record<string, number>, o: Partial<RepProfile> = {}): RepProfile => { const l = Object.entries(pct); return { cap: 200, batch: 50, priorities: [0, 1, 2, 3, 4].map(i => l[i] ? { aud: l[i][0], pct: l[i][1] } : { aud: null, pct: 0 }), on: true, ...o }; };
 
 type W = { props: PropertyDoc[]; contacts: ContactDoc[]; auds?: Doc[]; campaigns?: Doc[]; reps?: Record<string, RepProfile>; phones?: Record<string, string[]>; workdays?: Doc[] };
 /** Loads a world with its own audiences and rep profiles. */
 function world(w: W) {
-  const s: Snapshot = json(load({ props: w.props, contacts: w.contacts, campaigns: w.campaigns, workdays: w.workdays, rules: { first: 200, more: 100, scale: 1, reps: w.reps ?? {} } }));
+  const s: Snapshot = json(load({ props: w.props, contacts: w.contacts, campaigns: w.campaigns, workdays: w.workdays, rules: { first: 200, more: 100, scale: 1, ...(w.reps ? { reps: w.reps } : {}) } }));
   if (w.auds) s.audiences = w.auds.map((a, pos) => ({ ...a, pos }));
   for (const [c, ns] of Object.entries(w.phones ?? {})) s.phone_numbers = [...s.phone_numbers.filter(p => p.ct !== c), ...ns.map((n, idx) => ({ _id: `${c}#${idx}`, ct: c, idx, n, st: 'untested' }))];
   fromDocs(s);
@@ -72,7 +73,7 @@ describe('audiences', () => {
     expect(['C-1', 'C-2'].map(k => inAudience({ any: [[cond('out', 'is', '', 'Hung Up')]] }, C(k)))).toEqual([true, false]);
   });
   it('an incomplete filter is not saved', () => {
-    const a = { n: 'X', ini: 'Acquisition', order: ['rank'], any: zone('pp') };
+    const a = { n: 'X', ini: 'Acquisition', any: zone('pp') };
     expect(audienceError(a)).toBeNull();
     expect(audienceError({ ...a, n: ' ' })).toMatch(/name/);
     expect(audienceError({ ...a, any: [[cond('zone', 'is')]] })).toMatch(/needs a value/);
@@ -93,24 +94,40 @@ describe('audiences', () => {
   });
 });
 
-describe('percentages by rep', () => {
+describe('priorities by rep', () => {
   const abc = [aud('A', zone('pp')), aud('B', zone('mb')), aud('X', zone('ad'))];
   const c3 = [camp(['A', 'B', 'X'])];
-  it('can only be active at 100%', () => {
-    expect(profileError(prof({ A: 50, B: 50 }))).toBeNull();
-    expect(profileError(prof({ A: 50, B: 40 }))).toBe('The percentages add up to 90%, not 100%');
+  const followUps = (z: string, n: number, o: object = {}) => { const w = many(z, n); w.contacts = w.contacts.map(c => ({ ...c, out: 'Follow Up', rep: 'may', nextAt: TODAY0, lastAt: '2026-10-28T10:00', att: 1, ...o })); return w; };
+  const pris = (rep: string) => listOf(rep).map(c => c.res?.pri ?? 'own');
+  it('what cannot be saved: not 100%, an audience twice, a percentage without audience, another campaign’s', () => {
+    const p = prof({ A: 50, B: 50 }), slots = (...l: [string | null, number][]) => ({ ...p, priorities: [0, 1, 2, 3, 4].map(i => ({ aud: l[i]?.[0] ?? null, pct: l[i]?.[1] ?? 0 })) });
+    expect(profileError(p)).toBeNull();
+    expect(profileError(p, ['A', 'B'])).toBeNull();
+    expect(profileError(prof({ A: 50, B: 40 }))).toBe('Total is 90%, it must be 100%');
+    expect(profileError(slots(['A', 50], ['A', 50]))).toBe('A is in two priorities');
+    expect(profileError(slots(['A', 80], [null, 20]))).toBe('P2 has 20% but no audience');
+    expect(profileError(p, ['A'])).toBe('B is not in this rep’s campaigns');
+    expect(profileError(slots(['A', 150], ['B', -50]))).toMatch(/whole number/);
+    expect(profileError(slots(['A', 33.5], ['B', 66.5]))).toMatch(/whole number/);
+    expect(profileError({ ...p, priorities: p.priorities.slice(0, 4) })).toMatch(/five/);
     expect(profileError(prof({ A: 100 }, { batch: 20 }))).toMatch(/25 to 50/);
-    expect(profileError(prof({ A: 150, B: -50 }))).not.toBeNull();
     world({ ...many('pp', 1), auds: abc, campaigns: c3, reps: { may: prof({ A: 90 }) } });
-    expect(profileOf('may')).toBeNull(); // stored as active with a wrong total: the common rule
+    expect(profileOf('may')).toBeNull(); // stored as active with a wrong total
+  });
+  it('40 / 30 / 20 / 10 / 0 gives 40, 30, 20 and 10 of every 100, called from P1 to P5', () => {
+    const five = [...abc, aud('S', zone('sm')), aud('Z', [[cond('started', 'is', 'Yes')]])];
+    world({ ...join3(many('pp', 90), many('mb', 90), many('ad', 90), many('sm', 90)), auds: five, campaigns: [camp(['A', 'B', 'X', 'S', 'Z'])], reps: { may: prof({ A: 40, B: 30, X: 20, S: 10, Z: 0 }, { cap: 100 }) } });
+    startNewDay();
+    expect(mix('may')).toEqual({ A: 20, B: 15, X: 10, S: 5 });
+    expect(pris('may')).toEqual([...pris('may')].sort());
+    document('may'); requestMore('may');
+    expect(mix('may')).toEqual({ A: 40, B: 30, X: 20, S: 10 });
   });
   it('Andrew’s example: 200 a day, 20 callbacks, then 90, 45 and 45, in batches of 50', () => {
-    const own = many('sm', 20);
-    own.contacts = own.contacts.map(c => ({ ...c, out: 'Follow Up', rep: 'may', nextAt: TODAY0, lastAt: '2026-10-28T10:00', att: 1 }));
-    world({ ...join3(own, many('pp', 150), many('mb', 150), many('ad', 150)), auds: abc, campaigns: c3, reps: { may: prof({ A: 50, B: 25, X: 25 }) } });
+    world({ ...join3(followUps('sm', 20), many('pp', 150), many('mb', 150), many('ad', 150)), auds: abc, campaigns: c3, reps: { may: prof({ A: 50, B: 25, X: 25 }) } });
     startNewDay();
     expect(listOf('may')).toHaveLength(50);
-    expect(listOf('may').slice(0, 20).every(c => c.out === 'Follow Up')).toBe(true);
+    expect(pris('may').slice(0, 21)).toEqual([...Array(20).fill('own'), 'P1']);
     expect(requestMore('may')).toMatchObject({ ok: false, n: 50 });
     for (const n of [50, 50, 50]) { document('may'); expect(requestMore('may')).toEqual({ ok: true, n }); }
     expect(mix('may')).toEqual({ own: 20, A: 90, B: 45, X: 45 });
@@ -118,52 +135,83 @@ describe('percentages by rep', () => {
     expect(requestMore('may')).toEqual({ ok: true, n: 0, cap: 200 });
   });
   it('the callbacks can pass the capacity; then nothing else is added', () => {
-    const own = many('sm', 60);
-    own.contacts = own.contacts.map(c => ({ ...c, out: 'Follow Up', rep: 'may', nextAt: TODAY0, att: 1 }));
-    world({ ...join3(own, many('pp', 10)), auds: abc, campaigns: c3, reps: { may: prof({ A: 100 }, { cap: 40 }) } });
+    world({ ...join3(followUps('sm', 60), many('pp', 10)), auds: abc, campaigns: c3, reps: { may: prof({ A: 100 }, { cap: 40 }) } });
     startNewDay();
     expect(mix('may')).toEqual({ own: 60 });
   });
-  it('an audience that runs out gives its share to the others, in proportion', () => {
-    world({ ...join3(many('pp', 100), many('mb', 100), many('ad', 5)), auds: abc, campaigns: c3, reps: { may: prof({ A: 50, B: 25, X: 25 }, { cap: 50 }) } });
+  it('callbacks and undecided go before P1, only to their rep, and it does not matter that the permit is issued', () => {
+    const own = join3(followUps('pp', 1), followUps('mb', 1, { out: 'Undecided', nextAt: '2026-10-30' }));
+    own.props[1].permit = 'Permit Issued';
+    world({ ...join3(own, many('ad', 3)), auds: abc, campaigns: [camp(['A', 'B', 'X'], ['may', 'dan'])], reps: { may: prof({ X: 100 }), dan: prof({ A: 50, B: 50 }) } });
     startNewDay();
-    const m = mix('may');
-    expect(m.X).toBe(5);
-    expect(m.A + m.B).toBe(45);
-    expect(m.A).toBe(30); // 45 split 2 to 1
+    expect(DAY.may.list).toEqual(['C-pp0', 'C-mb0', 'C-ad0', 'C-ad1', 'C-ad2']);
+    expect(DAY.dan.list).toEqual([]);
   });
-  it('never takes from an audience at 0%, even when the others are empty', () => {
-    world({ ...join3(many('pp', 3), many('mb', 10)), auds: abc, campaigns: c3, reps: { may: prof({ A: 100, B: 0 }) } });
+  it('the callback goes before someone never called in the same property', () => {
+    const w = followUps('pp', 1);
+    world({ props: w.props, contacts: [ct('C-0', 'P-pp0'), ...w.contacts], auds: abc, campaigns: c3, reps: { may: prof({ B: 60, A: 40 }) } });
+    startNewDay();
+    expect(listOf('may').map(c => [c.k, c.res?.pri])).toEqual([['C-pp0', undefined], ['C-0', 'P2']]);
+  });
+  it('when P1 runs out its share goes to P2 and then the next ones; never to one at 0% or unassigned', () => {
+    const run = (a: number, b: number) => { world({ ...join3(many('pp', a), many('mb', b), many('ad', 60), many('sm', 60)), auds: [...abc, aud('S', zone('sm'))], campaigns: [camp(['A', 'B', 'X', 'S'])], reps: { may: prof({ A: 50, B: 30, X: 20, S: 0 }, { cap: 50 }) } }); startNewDay(); return mix('may'); };
+    expect(run(60, 60)).toEqual({ A: 25, B: 15, X: 10 });
+    expect(run(5, 60)).toEqual({ A: 5, B: 35, X: 10 });
+    expect(run(5, 18)).toEqual({ A: 5, B: 18, X: 27 });
+    world({ ...join3(many('pp', 3), many('sm', 60)), auds: [...abc, aud('S', zone('sm'))], campaigns: [camp(['A', 'B', 'X', 'S'])], reps: { may: prof({ A: 50, B: 50, S: 0 }) } });
     startNewDay();
     expect(mix('may')).toEqual({ A: 3 });
+  });
+  it('a later priority that runs out gives its share to P1 first', () => {
+    world({ ...join3(many('pp', 60), many('mb', 60), many('ad', 2)), auds: abc, campaigns: c3, reps: { may: prof({ A: 40, B: 40, X: 20 }, { cap: 50 }) } });
+    startNewDay();
+    expect(mix('may')).toEqual({ A: 28, B: 20, X: 2 });
   });
   it('a paused campaign stops its audience and its share goes to the others', () => {
     world({ ...join3(many('pp', 40), many('mb', 40)), auds: abc, campaigns: [camp(['A'], ['may'], 'paused'), camp(['B'], ['may'], 'active', 'C-2')], reps: { may: prof({ A: 50, B: 50 }, { cap: 25, batch: 25 }) } });
     startNewDay();
     expect(mix('may')).toEqual({ B: 25 });
   });
-  it('each rep keeps their own mix, a contact is in one list, and the others follow the common rule', () => {
-    world({ ...join3(many('pp', 60), many('mb', 60)), auds: abc, campaigns: [camp(['A', 'B'], ['may', 'dan', 'pri'])], reps: { may: prof({ A: 100 }, { batch: 25 }), dan: prof({ A: 20, B: 80 }, { batch: 25 }) } });
+  it('each rep has their own mix and a contact is in one list; a rep without priorities only gets callbacks', () => {
+    const w = join3(many('pp', 60), many('mb', 60), followUps('sm', 2, { rep: 'pri' }));
+    world({ ...w, auds: abc, campaigns: [camp(['A', 'B'], ['may', 'dan', 'pri'])], reps: { may: prof({ A: 100 }, { batch: 25 }), dan: prof({ A: 20, B: 80 }, { batch: 25 }) } });
     startNewDay();
     expect(mix('may')).toEqual({ A: 25 });
     expect(mix('dan')).toEqual({ A: 5, B: 20 });
+    expect(mix('pri')).toEqual({ own: 2 });
     const all = ['may', 'dan', 'pri'].flatMap(r => DAY[r].list);
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength(120); // pri, without a profile, takes the rest of both
+    document('pri');
+    expect(requestMore('pri')).toEqual({ ok: true, n: 0 });
   });
-  it('the order inside the audience is its own: newest permit, then never contacted', () => {
-    const p = (id: string, d?: string) => prop(id, 'pp', d ? { permit: 'Permit Issued', permitDate: d } : {});
-    world({ props: [p('P-1', '2026-01-01'), p('P-2', '2026-09-01'), p('P-3'), p('P-4')], contacts: [ct('C-1', 'P-1'), ct('C-2', 'P-2'), ct('C-3', 'P-3', { out: 'Left VM', lastAt: '2026-10-01T10:00', att: 1 }), ct('C-4', 'P-4')], auds: [aud('A', zone('pp'), { order: ['permit', 'never'] })], campaigns: [camp(['A'])], reps: { may: prof({ A: 100 }) } });
+  it('a rep without priorities and without callbacks is told why', () => {
+    world({ ...many('pp', 5), auds: abc, campaigns: c3, reps: {} });
     startNewDay();
-    expect(DAY.may.list).toEqual(['C-2', 'C-1', 'C-4', 'C-3']);
+    expect(emptyReason('may')?.k).toBe('noprio');
   });
-  it('the audience of each reservation is kept in the database', () => {
-    world({ ...many('pp', 2), auds: abc, campaigns: c3, reps: { may: prof({ A: 100 }) } });
+  it('inside a priority: never called first, then the oldest attempt; the permit does not matter; a property goes with its best contact', () => {
+    const vm = (d: string) => ({ out: 'Left VM', lastAt: `${d}T10:00`, att: 1 });
+    world({
+      props: [prop('P-1', 'pp', { permit: 'Permit Issued' }), prop('P-2', 'pp'), prop('P-3', 'pp'), prop('P-4', 'pp')],
+      contacts: [ct('C-1', 'P-1', vm('2026-10-20')), ct('C-2', 'P-2', vm('2026-10-01')), ct('C-3', 'P-3'), ct('C-4', 'P-4', vm('2026-10-25')), ct('C-5', 'P-4')],
+      auds: abc, campaigns: c3, reps: { may: prof({ A: 100 }) },
+    });
+    startNewDay();
+    expect(DAY.may.list).toEqual(['C-3', 'C-5', 'C-4', 'C-2', 'C-1']);
+  });
+  it('the priority and the audience of each reservation are kept in the database', () => {
+    world({ ...many('pp', 2), auds: abc, campaigns: c3, reps: { may: prof({ B: 40, A: 60 }) } });
     startAlloc('may');
     const d = json(toDocs());
-    expect(d.reservations.map(r => r.aud)).toEqual(['A', 'A']);
+    expect(d.reservations.map(r => [r.aud, r.pri])).toEqual([['A', 'P2'], ['A', 'P2']]);
     fromDocs(d);
-    expect(C('C-pp0').res).toEqual({ rep: 'may', date: TODAY0, aud: 'A' });
+    expect(C('C-pp0').res).toEqual({ rep: 'may', date: TODAY0, aud: 'A', pri: 'P2' });
+  });
+  it('Reassign: the contact takes the priority the new rep has for its audience', () => {
+    world({ ...many('pp', 2), auds: abc, campaigns: [camp(['A', 'B'], ['may', 'dan'])], reps: { may: prof({ A: 100 }), dan: prof({ B: 70, A: 30 }, { cap: 1 }) } });
+    startAlloc('may');
+    reassignOpen('may', 'dan', 1);
+    expect(listOf('dan').map(c => c.res)).toEqual([{ rep: 'dan', date: TODAY0, aud: 'A', pri: 'P2' }]);
   });
   it('a contact in several audiences has a main one and the others', () => {
     world({ ...many('pp', 1), auds: [aud('A', zone('pp')), aud('B', [[cond('started', 'is', 'No')]])], campaigns: [camp(['A', 'B'])], reps: { may: prof({ A: 0, B: 100 }) } });
@@ -172,6 +220,26 @@ describe('percentages by rep', () => {
     const s = audienceSplit(C('C-pp0'));
     expect([s.main?.k, s.others.map(a => a.k)]).toEqual(['B', ['A']]);
   });
+  it('a profile from before: the largest percentage is P1; more than five audiences or a wrong total are not active', () => {
+    const old = (pct: Record<string, number>, on = true) => fromPct({ cap: 150, batch: 25, pct, on });
+    const ok = old({ A: 20, B: 50, X: 30, S: 0 });
+    expect(ok).toEqual({ note: null, profile: { cap: 150, batch: 25, on: true, priorities: [{ aud: 'B', pct: 50 }, { aud: 'X', pct: 30 }, { aud: 'A', pct: 20 }, { aud: null, pct: 0 }, { aud: null, pct: 0 }] } });
+    expect(old({ A: 100 }, false).profile.on).toBe(false);
+    const six = old({ a: 30, b: 20, c: 20, d: 10, e: 10, f: 10 });
+    expect([six.profile.on, six.note]).toEqual([false, '6 audiences with a percentage, only the first five fit: not active']);
+    expect(old({ A: 90 })).toMatchObject({ profile: { on: false }, note: 'Total is 90%, it must be 100%: not active' });
+  });
+  it('8,000 contacts and 200 a day for three reps: the day is given out in about 3 seconds', () => {
+    const reps = ['may', 'dan', 'pri'], each = prof({ A: 50, B: 30, X: 20 });
+    world({ ...join3(many('pp', 4000), many('mb', 2000), many('ad', 2000)), auds: abc, campaigns: [camp(['A', 'B', 'X'], reps)], reps: { may: each, dan: each, pri: each } });
+    const t = Date.now();
+    startNewDay();
+    const morning = Date.now() - t;
+    for (const r of reps) for (let i = 0; i < 3; i++) { document(r); requestMore(r); }
+    console.log(`8,000 contacts: morning ${morning} ms, the whole day ${Date.now() - t} ms`);
+    for (const r of reps) expect(mix(r)).toEqual({ A: 100, B: 60, X: 40 });
+    expect(morning).toBeLessThan(6000); // generous: shared CI machines are slower
+  }, 60_000);
 });
 
 describe('phones', () => {

@@ -15,7 +15,6 @@
     "db:restore": "tsx --env-file=.env.local scripts/db-restore.mts",
     "handoff:payload": "tsx --env-file=.env.local scripts/handoff-payload.mts",
     "db:import-properties": "tsx --env-file=.env.local scripts/import-properties.mts",
-    "db:scale": "tsx --env-file=.env.local scripts/set-scale.mts",
     "db:migrate": "tsx --env-file=.env.local scripts/db-migrate.mts"
   },
   "dependencies": {

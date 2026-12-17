@@ -31,3 +31,46 @@
 /* The filter of an audience: menus and values as wide as they need */
 .audsel select{min-width:150px}
 .fld.audin{width:170px}
+/* Global Assignment Rules: the priorities of every rep (Andrew's mockup) */
+.pr.own{background:var(--g50); color:var(--g600)}
+.am{background:var(--surface); border:1px solid var(--line); border-radius:22px; overflow:hidden}
+.am-h{margin:0; padding:26px 28px 22px; border-bottom:1px solid var(--line); align-items:center}
+.am-eye{display:block; font-size:11.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); margin-bottom:4px}
+.am-b{padding:24px 28px 22px}
+.am-scroll{overflow-x:auto; border:1px solid var(--line); border-radius:14px}
+.am-t{width:100%; border-collapse:separate; border-spacing:0; font-size:14.5px}
+.am-t th,.am-t td{padding:9px 12px; text-align:left; font-weight:400; border-top:1px solid var(--line); background:var(--surface)}
+.am-t thead tr:first-child>*{border-top:0}
+.am-t thead>tr>*,.am-t .am-tot>*{background:var(--n25)}
+.am-t .am-p{position:sticky; left:0; z-index:1; width:92px; min-width:92px; padding-left:16px; border-right:1px solid var(--line)}
+.am-t .am-rep,.am-t .am-n,.am-t tfoot td{border-right:1px solid var(--line)}
+.am-t tr>:last-child{border-right:0}
+.am-t .am-a{min-width:168px; padding-right:0}
+.am-t .am-n{width:94px; min-width:94px}
+.am-t .am-rep{padding-block:12px}
+.am-rep>span{display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; letter-spacing:-.01em; white-space:nowrap}
+.am-t .am-sub th{padding-block:8px; font-size:11.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted)}
+.am-tag{display:inline-grid; place-items:center; width:42px; height:32px; border-radius:8px; font-size:13px; font-weight:800}
+.am-tag.p1{background:var(--r50); color:var(--r700)} .am-tag.p2{background:var(--a50); color:var(--a700)} .am-tag.p3{background:var(--v50); color:var(--v500)} .am-tag.p4{background:var(--b50); color:var(--b700)} .am-tag.p5{background:var(--n100); color:var(--n600)}
+.am-sel{display:flex}
+.am-sel select{width:100%; min-width:0; height:42px; border-width:1px; border-radius:9px; font-size:14.5px; text-overflow:ellipsis}
+.am-sel.none select{color:var(--muted); background:var(--n25)}
+.am-sel select:disabled,.am-pct input:disabled{opacity:1; cursor:default}
+.am-pct{display:flex; align-items:center; height:42px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface)}
+.am-pct:focus-within{border-color:var(--g500); box-shadow:0 0 0 3px var(--g50)}
+.am-pct input{width:100%; min-width:0; border:0; background:none; color:var(--ink); font:inherit; font-weight:700; outline:none; appearance:textfield; -moz-appearance:textfield}
+.am-pct input::-webkit-inner-spin-button{appearance:none; -webkit-appearance:none; margin:0}
+.am-pct span{color:var(--muted)}
+.am-tot th.am-p{font-weight:700; color:var(--ink)}
+.am-tot td>div{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:30px}
+.am-tot b{font-size:16px; font-weight:800; color:var(--g600)}
+.am-tot span{display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--muted)} .am-tot svg{color:var(--g600)}
+.am-tot .bad b,.am-tot .bad span{color:var(--r700)}
+.am-vol th.am-p{font-weight:700; color:var(--muted)}
+.am-vol td>div{display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; font-size:13px; color:var(--muted)}
+.am-vol .numin{width:58px; color:var(--ink)}
+.am-f{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding-top:16px; font-size:14px; color:var(--muted)}
+.am-f>span{display:inline-flex; flex-wrap:wrap; align-items:center; gap:7px} .am-f b{color:var(--ink)}
+.am-f i{width:8px; height:8px; border-radius:50%; background:var(--g600)}
+.am-f .ok{font-weight:700; color:var(--g600)} .am-f .bad{font-weight:700; color:var(--r700)}
+@media (max-width:900px){ .am-h{padding:20px 16px 16px} .am-b{padding:16px} .am-h .acts{margin-left:0} }

@@ -111,7 +111,7 @@ test('team users: Andrew manages, Maya works her own list only', async ({ browse
 });
 
 /* feat/dynamic-reps: a rep is created in Users, never in the code. */
-test('a new Sales rep: created in Users, joins every active campaign and gets contacts at once; deactivated, leaves the lists', async ({ browser }) => {
+test('a new Sales rep: created in Users, joins every active campaign, and gets contacts once her priorities are set; deactivated, leaves the lists', async ({ browser }) => {
   const token = await withDb(db => createSession(db, 'admin'));
   const admin = await browser.newPage({ storageState: { cookies: [{ name: 'ab_session', value: token, domain: 'localhost', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }], origins: [] } });
   await fixClock(admin);
@@ -141,7 +141,15 @@ test('a new Sales rep: created in Users, joins every active campaign and gets co
   await expect(jane).toHaveURL(/\/rep\/today$/);
   await expect(jane.locator('.me b')).toHaveText('Jane Newrep');
   await jane.locator('[data-act=startday]').click();
-  await expect(jane.locator('#toast')).toContainText(/Workday started: \d+ contacts for today/);
+  await expect(jane.locator('#toast')).toContainText('Your priorities are not set yet');
+  await admin.goto('/mgr/rules'); await admin.waitForLoadState('networkidle');
+  await admin.getByLabel('Jane Newrep, P1: audience').selectOption({ index: 1 });
+  await admin.getByLabel('Jane Newrep, P1: percentage').fill('100');
+  await admin.locator('[data-act=amsave]').click();
+  await expect(admin.locator('#toast')).toContainText('Assignment rules saved for Jane Newrep');
+  await admin.waitForLoadState('networkidle');
+  await jane.locator('[data-act=reqmore]').first().click();
+  await expect(jane.locator('#toast')).toContainText(/\d+ more contacts added to your list/);
   const mine = await withDb(db => db.collection('reservations').countDocuments({ rep: 'jnew' }));
   expect(mine).toBeGreaterThan(0);
 

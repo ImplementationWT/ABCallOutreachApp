@@ -8,7 +8,7 @@
  */
 import { AUDIENCES, defaultAudiences, setAudiences, type Audience } from './audiences';
 import { CAMPS, resetCampaigns, type Campaign } from './campaigns';
-import { OUT, OUTK, setOutcomes, type OutcomeDoc } from './catalogs';
+import { OUT, OUTK, setOutcomes, type OutcomeDoc, type Pri } from './catalogs';
 import { C, CALLS, CTS, LEADS, PROPS, SEQ, SLOT_KEYS, SYNC, resetData, type Call, type Contact, type Lead, type Phone, type PhoneSt, type Property, type SlotState, type SyncEntry } from './data';
 import { TODAY } from './dates';
 import { DAY, dayOf, resetDays, type DayState } from './engine';
@@ -33,7 +33,7 @@ export type PhoneDoc = { _id: string; ct: string; idx: number; n: string; st: Ph
 export type CampaignDoc = Omit<Campaign, 'k'> & { _id: string; pos: number };
 export type AudienceDoc = Omit<Audience, 'k'> & { _id: string; pos: number };
 /** One contact reserved for one rep on one day (the rep's list, in order, and whether it was documented). */
-export type ReservationDoc = { _id: string; ct: string; rep: RepKey; date: string; order: number; done: number | null; aud?: string };
+export type ReservationDoc = { _id: string; ct: string; rep: RepKey; date: string; order: number; done: number | null; aud?: string; pri?: Pri };
 /** A rep's workday: status, start and end, and the batches received. */
 export type WorkdayDoc = { _id: string; rep: RepKey; date: string; st: DayState['st']; startedAt: string | null; endedAt: string | null; batches: DayState['batches'] };
 export type CallDoc = Omit<Call, 'id'> & { _id: number };
@@ -52,7 +52,7 @@ export function toDocs(): Snapshot {
   const workdays: WorkdayDoc[] = [];
   for (const r of Object.keys(DAY) as RepKey[]) {
     const d = DAY[r];
-    d.list.forEach((ct, order) => reservations.push({ _id: `${TODAY}:${ct}`, ct, rep: r, date: TODAY, order, done: d.done[ct] ?? null, aud: C(ct)?.res?.aud }));
+    d.list.forEach((ct, order) => reservations.push({ _id: `${TODAY}:${ct}`, ct, rep: r, date: TODAY, order, done: d.done[ct] ?? null, aud: C(ct)?.res?.aud, pri: C(ct)?.res?.pri }));
     workdays.push({ _id: `${TODAY}:${r}`, rep: r, date: TODAY, st: d.st, startedAt: d.startedAt ?? null, endedAt: d.endedAt ?? null, batches: d.batches });
   }
   const metrics: MetricDoc[] = [];
@@ -127,7 +127,7 @@ export function fromDocs(s: Snapshot) {
     d.list.push(r.ct);
     if (r.done != null) d.done[r.ct] = r.done;
     const c = C(r.ct);
-    if (c) c.res = { rep: r.rep, date: r.date, ...(r.aud ? { aud: r.aud } : {}) };
+    if (c) c.res = { rep: r.rep, date: r.date, ...(r.aud ? { aud: r.aud } : {}), ...(r.pri ? { pri: r.pri } : {}) };
   }
   const meta = (s.app_meta as MetaDoc[]).find(m => m._id === 'state');
   if (meta) Object.assign(SEQ, meta.seq);

@@ -3,10 +3,9 @@
  * in Pacific time. Here only the content; the schedule and the sending are a workflow in AB's n8n
  * (integrations/n8n/daily-jobs.json), which asks the server for them (POST /api/jobs). Pure. */
 import { audienceSplit } from './audiences';
-import { PRI } from './catalogs';
 import { P, fullAddr } from './data';
 import { TODAY, fmtS, fmtT, fmtWD } from './dates';
-import { openOf, ownerOf, priOf } from './engine';
+import { callRank, openOf, ownerOf } from './engine';
 import { first, nameOf, type RepKey } from './people';
 import { dialable } from './phone';
 import { profileOf } from './profiles';
@@ -35,9 +34,9 @@ export function summaryMail(to: string[], appUrl: string, day = TODAY): Mail {
 /** The contacts the rep has to call today, callbacks first. */
 export function listMail(rep: RepKey, to: string, appUrl: string): Mail {
   const l = openOf(rep), own = l.filter(c => ownerOf(c) === rep), pr = profileOf(rep);
-  const rows = [...own, ...l.filter(c => !own.includes(c))].map(c => [
+  const rows = l.slice().sort((a, b) => callRank(a, rep) - callRank(b, rep)).map(c => [
     c.n, fullAddr(P(c.prop)), dialable(c).map(p => p.n).join(', '),
-    c.fuAt && c.fuAt.slice(0, 10) === TODAY ? `Call back at ${fmtT(c.fuAt)}` : PRI[priOf(c)].n, audienceSplit(c).main?.n ?? '', c.out ? `${c.out}, ${fmtS(c.lastAt)}` : 'Never called',
+    c.fuAt && c.fuAt.slice(0, 10) === TODAY ? `Call back at ${fmtT(c.fuAt)}` : ownerOf(c) === rep ? `Your ${c.out!.toLowerCase()}` : c.res?.pri ?? '', audienceSplit(c).main?.n ?? '', c.out ? `${c.out}, ${fmtS(c.lastAt)}` : 'Never called',
   ]);
   const more = pr && l.length < pr.cap ? ` More arrive in batches during the day, up to ${pr.cap}.` : '';
   const body = l.length ? `<p>${l.length} contact${l.length === 1 ? '' : 's'} to call, ${own.length} of them your callbacks.${more}</p>${table(['Contact', 'Property', 'Phone', 'Why today', 'Audience', 'Last result'], rows)}` : '<p>There are no contacts for you today. Ask your manager to check your campaigns.</p>';

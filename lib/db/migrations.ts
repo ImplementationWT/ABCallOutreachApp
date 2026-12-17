@@ -5,6 +5,7 @@
 import type { Db } from 'mongodb';
 import { isSalesRep } from '../auth/roles';
 import { SALES_REP } from '../domain/people';
+import { fromPct } from '../domain/profiles';
 import { syncRep, type RepUser } from './reps';
 
 type Step = { name: string; what: string; run: (db: Db) => Promise<string> };
@@ -54,6 +55,23 @@ export const STEPS: Step[] = [
         if (p !== u.person) { await db.collection<{ _id: string }>('users').updateOne({ _id: u._id }, { $set: { person: p } }); linkedNow++; }
       }
       return `${reps} sales reps (${active} active); ${linkedNow} user${linkedNow === 1 ? '' : 's'} linked to a new rep`;
+    },
+  },
+  {
+    name: '2026-12-rep-priorities',
+    what: 'Each rep has five priorities with an audience and a percentage: the percentages by audience become P1 to P5, the largest first',
+    run: async db => {
+      // `pct` stays in the document: the version still running reads it. The next save from the screen drops it
+      type Old = Parameters<typeof fromPct>[0] & { priorities?: unknown };
+      const col = db.collection<{ _id: string; reps?: Record<string, Old> }>('rules'), reps = (await col.findOne({ _id: 'default' }))?.reps ?? {};
+      const lines: string[] = [];
+      for (const [rep, old] of Object.entries(reps)) {
+        if (old.priorities) continue;
+        const { profile, note } = fromPct(old);
+        await col.updateOne({ _id: 'default' }, { $set: { [`reps.${rep}.priorities`]: profile.priorities, [`reps.${rep}.on`]: profile.on } });
+        lines.push(`${rep}: ${profile.priorities.map((x, i) => `P${i + 1} ${x.aud ? `${x.aud} ${x.pct}%` : 'unassigned'}`).join(', ')}, ${profile.on ? 'active' : 'not active'}${note ? ` (${note})` : ''}`);
+      }
+      return lines.length ? lines.join(' | ') : 'no rep profile to convert';
     },
   },
 ];

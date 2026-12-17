@@ -1,7 +1,7 @@
 'use client';
 /* Campaign Management > Audiences: the list by initiative, and the modals to edit an audience (filter,
- * order, script and offer) and the initiatives. Not in the artifact. Logic: lib/domain/audiences.ts. */
-import { AUDIENCES, FIELDS, OPS, ORDERS, audienceError, countAudiences, filterText, initiatives, noValue, type Cond } from '@/lib/domain';
+ * script and offer) and the initiatives. Not in the artifact. Logic: lib/domain/audiences.ts. */
+import { AUDIENCES, FIELDS, OPS, audienceError, countAudiences, filterText, initiatives, noValue, type Cond } from '@/lib/domain';
 import { dispatch, inp, on } from '@/lib/state/actions';
 import { can } from '@/lib/state/auth';
 import type { Modal } from '@/lib/state/store';
@@ -23,7 +23,7 @@ export function AudienceList() {
         {l.length ? <div className="rows">
           <div className={`row head ${COLS}`}><span>Audience</span><span>Who is in it</span><span>Contacts</span><span>Eligible today</span><span>Status</span><span /></div>
           {l.map(a => <div key={a.k} className={`row ${COLS}`} data-audience={a.k}>
-            <div className="t"><b>{a.n}</b><small>{a.order.map(k => ORDERS[k]).join(', then ')}</small></div>
+            <div className="t"><b>{a.n}</b></div>
             <div className="cell whitespace-normal">{filterText(a)}</div>
             <div className="cell"><b>{num(n[a.k].all)}</b><small className="min-[901px]:hidden">contacts</small></div>
             <div className="cell"><b>{num(n[a.k].ok)}</b><small className="min-[901px]:hidden">eligible today</small></div>
@@ -52,8 +52,8 @@ function CondRow({ x, g, i }: { x: Cond; g: number; i: number }) {
 }
 
 export function audienceModal(m: Modal): ModalDef {
-  const any = m.any as Cond[][], order = m.order as string[];
-  const err = audienceError({ n: m.n, ini: m.ini, any, order });
+  const any = m.any as Cond[][];
+  const err = audienceError({ n: m.n, ini: m.ini, any });
   const n = countAudiences([{ k: 'x', any }]).x;
   return {
     t: m.edit ? 'Edit audience' : 'New audience', s: 'Contacts enter and leave by themselves when their data changes. The next allocation uses the change.', wide: true,
@@ -73,9 +73,6 @@ export function audienceModal(m: Modal): ModalDef {
       </div>)}
       <div className="toolbar mt-[8px] mb-0"><button className="btn sec sm" {...on('audaddg')}><Icon n="plus" s={14} />Or another group</button><span className="sp" />
         <span className="sm" data-audcount><b>{num(n.all)}</b> contacts match, <b>{num(n.ok)}</b> eligible today</span></div>
-      <label className="lbl">Who goes first</label>
-      <div className="tchips">{Object.entries(ORDERS).map(([k, l]) => { const ix = order.indexOf(k); return <button key={k} type="button" className="tchip" {...on('audorder', k)} aria-pressed={ix >= 0}>{ix >= 0 ? <small>{ix + 1}</small> : null}{l}</button>; })}</div>
-      <p className="sm muted m-[6px_0_0]">Applied in the order you pick them, for reps with active percentages. The others follow P1 to P5.</p>
       <label className="lbl" htmlFor="audscript">Script</label>
       <textarea className="fld" id="audscript" defaultValue={m.script} {...inp('audtxt.script')} placeholder="Hi {first_name}, this is {rep} with Arzuman Brothers. I am calling about {address}…" />
       <p className="sm muted m-[4px_0_0]">{'{first_name}'}, {'{rep}'}, {'{address}'} and {'{area}'} are filled in for each contact. Empty: the draft script.</p>

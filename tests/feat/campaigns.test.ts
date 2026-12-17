@@ -32,10 +32,10 @@ describe('several active campaigns', () => {
     expect(keys.sort()).toEqual(['C-ad1', 'C-ad2', 'C-mb1', 'C-mb2', 'C-pp1', 'C-pp2']);
     expect(listOf('pri').every(c => c.prop.startsWith('P-ad') || c.prop.startsWith('P-mb'))).toBe(true);
   });
-  it('the same priority order applies across campaigns (P2 permit issued before P5)', () => {
+  it('the audiences of two campaigns follow the rep\'s priorities (a permit does not go first any more)', () => {
     load({ props: [prop('P-a', 'pp'), prop('P-b', 'ad', { permit: 'Permit Issued' })], contacts: [ct('C-a', 'P-a'), ct('C-b', 'P-b')], campaigns: [camp('C-1', ['pp'], ['may']), camp('C-2', ['ad'], ['may'])] });
     startNewDay();
-    expect(listOf('may').map(c => c.k)).toEqual(['C-b', 'C-a']);
+    expect(listOf('may').map(c => [c.k, c.res?.pri])).toEqual([['C-a', 'P1'], ['C-b', 'P2']]);
   });
 });
 
@@ -67,6 +67,7 @@ describe('paused and ended campaigns', () => {
     const docs = JSON.parse(JSON.stringify(toDocs()));
     docs.campaigns = [camp('C-1', ['pp'], ['may'], 'ended'), camp('C-2', ['ad'], ['may'])];
     docs.workdays = []; docs.reservations = [];
+    docs.rules[0].reps.may.priorities = [{ aud: 'ad', pct: 100 }, ...docs.rules[0].reps.may.priorities.slice(1)];
     setToday(new Date(2026, 10, 3, 8, 20));
     fromDocs(docs);
     expect(CALLS.some(x => x.ct === 'C-1' && x.out === 'Follow Up')).toBe(true);

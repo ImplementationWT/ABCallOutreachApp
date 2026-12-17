@@ -17,7 +17,7 @@ Usa la misma estructura que `docs/reglas-call-outreach-plantilla.md`. "Propiedad
 | 1.1 | Audiencias | Filtros sobre los datos de la propiedad y del contacto, agrupadas en iniciativas. Se parte de las cuatro zonas; las demás se crean en Campaign Management | Acordada (faltan los nombres y filtros de las 11 de Andrew) |
 | 1.2 | Periodo de enfoque | No existe | En espera |
 | 1.3 | Campañas | Permanentes: se crean una vez y siguen activas hasta que alguien las pausa o las termina. Puede haber varias activas a la vez. Cada una dice sus zonas (audiencias), sus reps y su meta | Acordada |
-| 1.3b | Creación y reparto | Son funciones separadas: el reparto diario toma los contactos de todas las campañas activas del rep juntas, con el orden P1 a P5 y todas las reglas; un contacto que está en dos campañas se asigna una sola vez | Acordada |
+| 1.3b | Creación y reparto | Son funciones separadas: el reparto diario toma los contactos de todas las campañas activas del rep juntas, con las prioridades de cada rep y todas las reglas; un contacto que está en dos campañas se asigna una sola vez | Acordada |
 | 1.3c | Pausar o terminar | Detiene las asignaciones nuevas de sus contactos y conserva todo el historial, incluidos los follow-ups. Terminar es definitivo. Las campañas diarias que existían quedan terminadas, como historial | Acordada |
 | 1.3d | Sin campañas activas | Nadie recibe lista y la pantalla de inicio dice "No active campaigns" | Acordada |
 | 1.4 | Campañas armadas con filtros | Filtros sobre cualquier columna, con operadores y lógica AND/OR (documento Dynamic Campaign Filtering). Una campaña usa audiencias, y el filtro está en la audiencia | Acordada |
@@ -26,16 +26,17 @@ Usa la misma estructura que `docs/reglas-call-outreach-plantilla.md`. "Propiedad
 
 | # | Regla | Valor | Estado |
 | --- | --- | --- | --- |
-| 2.0 | Orden de prioridad | P1 Follow Up, P2 Permit Issued, P3 Undecided, P4 Left VM y P5 el resto, en orden estricto, también cuando el volumen diario no alcanza: los follow-ups propios entran primero porque son P1, y un indeciso propio (P3) no entra antes que un permiso emitido (P2) | Acordada |
-| 2.0b | Porcentaje por audiencia | Por rep, en Global Assignment Rules: capacidad diaria, lotes de 25 a 50 y porcentajes que suman 100. Primero van sus callbacks e indecisos (cuentan en la capacidad y pueden pasarla). Lo que una audiencia no llena pasa a las otras en proporción; con 0% no se usa. Sin porcentajes activos, el rep sigue la regla 2.0 | Acordada |
-| 2.0d | Orden dentro de la audiencia | Configurable en cada audiencia; se usa con los reps que tienen porcentajes activos | Acordada |
+| 2.0 | Prioridades | Cada rep tiene cinco, de P1 a P5. Cada una es una audiencia y su porcentaje del día, sin criterios fijos. Deben sumar 100, sin repetir audiencia, y solo con audiencias de las campañas del rep. Se configuran en Global Assignment Rules | Acordada |
+| 2.0b | Orden del reparto | Primero los callbacks del rep (Follow Up con fecha y Undecided cuando le toca volver), que cuentan en la capacidad y pueden pasarla. Después P1 a P5 según sus porcentajes. Lo que una prioridad no llena pasa a las otras en orden: primero P1, luego P2, y así. Nunca se usa una con 0% o sin audiencia | Acordada |
+| 2.0d | Orden dentro de una prioridad | Primero los nunca llamados y después del intento más antiguo al más reciente. Es fijo, igual para todos | Acordada |
+| 2.0e | Rep sin prioridades | Solo recibe sus callbacks hasta que se configuren | Acordada |
 | 2.0c | Orden de la lista del día | Los contactos de una misma propiedad salen juntos | Acordada |
 
 ## 3. Volumen diario
 
 | # | Regla | Valor | Estado |
 | --- | --- | --- | --- |
-| 3.0 | Contactos por rep al día | 200, igual para todos (14 con la escala de datos 0.07, que define el cliente) | En espera |
+| 3.0 | Contactos por rep al día | La capacidad de cada rep (200 si no se cambia), en lotes de 25 a 50 | Acordada |
 | 3.1 | Propiedad completa contra límite | Se entrega completa | En espera |
 | 3.2 | Rep que no trabaja un día | Hoy solo quitándolo de sus campañas o pausándolas; sus follow-ups lo esperan. El brief propone que la gerencia reasigne su trabajo | Pendiente de confirmar con Andrew |
 
@@ -103,7 +104,7 @@ El catálogo está en la colección `outcomes` y lo cambia el Outreach Manager (
 
 | # | Regla | Valor | Estado |
 | --- | --- | --- | --- |
-| 8.1 | Cuándo y cuántos | Solo con toda la lista documentada; lote de 100 (7 con la escala de datos) o la propiedad completa | Pendiente de confirmar con Andrew |
+| 8.1 | Cuándo y cuántos | Solo con toda la lista documentada; el siguiente lote del rep, hasta su capacidad diaria | Acordada |
 | 8.2 | Refresco de la lista | Diario; la opción semanal aparece pero no tiene efecto | Pendiente de confirmar con Andrew |
 
 ## 9. Propagación a la propiedad

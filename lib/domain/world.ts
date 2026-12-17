@@ -10,13 +10,13 @@ import { AUDK, isLeadOut, isNoOut, setOutcomes, type AudKey } from './catalogs';
 import { DEFAULT_OUTCOMES } from './outcomes';
 import { CTS, LEADS, LN, FN, OTHER_ROLES, PROPS, SEQ, SYNC, ctsOf, mkCt, mkPhone, mkProp, P, resetData, syncLog, type Contact, type Phone } from './data';
 import { D, T0, TODAY, WDL, addBiz, addDays, fmtS, fmtWD, iso, p2, setClock, setToday, subBiz } from './dates';
-import { DAY, freeGroups, load, openOf, pastAt, pastCall, recallOf, reserve, resetDays, saveOutcome } from './engine';
+import { DAY, findGroups, load, openOf, pastAt, pastCall, recallOf, resetDays, saveOutcome, type Group } from './engine';
 import { defaultAudiences, setAudiences } from './audiences';
-import { campsOf, resetCampaigns } from './campaigns';
+import { audsOf, campsOf, resetCampaigns } from './campaigns';
 import { CFG, demoN, resetRules } from './rules';
 import { buildDaym, resetDaym } from './metrics';
 import { REPS, setPeople, type RepKey } from './people';
-import { DEMO_DAY_BASE, DEMO_PEOPLE, DEMO_REP, demoCampaigns } from './demo';
+import { DEMO_DAY_BASE, DEMO_PEOPLE, DEMO_PROFILES, DEMO_REP, demoCampaigns } from './demo';
 import { CAMPS } from './campaigns';
 import { pick, resetSeed, rint, rnd } from './seed';
 
@@ -31,6 +31,7 @@ export function buildWorld(t0: Date = new Date()) {
   resetSeed(); resetData(); resetDays(); resetCampaigns(); resetRules(); resetDaym(); setClock(new Date(T0));
   setAudiences(defaultAudiences());
   CAMPS.push(...demoCampaigns());
+  CFG.reps = structuredClone(DEMO_PROFILES);
   setOutcomes(DEFAULT_OUTCOMES);
   const ago = (days: number) => iso(addDays(T0, -days));
 
@@ -180,9 +181,15 @@ export function buildWorld(t0: Date = new Date()) {
 
 /** The demo day's morning lists exactly as artifact/app.html built them (each rep's own follow-ups and
  * undecided first, then the rest by priority), so the seeded demo matches the artifact the e2e tests
- * compare with. Only the seed uses it: the app's engine (morningAlloc) allocates in strict P1 to P5
- * order, also when the daily volume runs out (Sprint 18, agreed rule). */
+ * compare with: by the artifact's fixed criteria (follow-up, permit, undecided, voicemail, the rest).
+ * Only the seed uses it: in the app each rep has their own priorities (profiles.ts). */
 function artifactMorning() {
+  const crit = (c: Contact) => c.out === 'Follow Up' ? 1 : P(c.prop).permit === 'Permit Issued' ? 2 : c.out === 'Undecided' ? 3 : c.out === 'Left VM' ? 4 : 5;
+  const best = (g: Group) => Math.min(...g.cs.map(crit)), waited = (g: Group) => Math.min(...g.cs.map(c => c.lastAt ? D(c.lastAt)!.getTime() : 0));
+  const ownBy = (c: Contact) => [1, 3].includes(crit(c)) ? c.rep : null;
+  const freeGroups = (r: RepKey) => findGroups(r, [...audsOf(r)], ownBy)
+    .sort((a, b) => best(a) - best(b) || waited(a) - waited(b) || a.p.k.localeCompare(b.p.k));
+  const reserve = (g: Group, r: RepKey) => { for (const c of g.cs) { c.res = { rep: r, date: TODAY }; DAY[r].list.push(c.k); } };
   const reps = REPS.filter(r => DAY[r].st !== 'off' && campsOf(r).length);
   const cap = demoN(CFG.first);
   for (const r of reps) for (const g of freeGroups(r).filter(g => g.own === r)) if (load(r) < cap) reserve(g, r);

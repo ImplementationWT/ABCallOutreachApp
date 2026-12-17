@@ -6,6 +6,7 @@
 import type { Campaign } from './campaigns';
 import { iso, subBiz, T0 } from './dates';
 import { OFFICE, SALES_REP, type Person, type PersonKey, type RepKey } from './people';
+import type { RepProfile } from './rules';
 import type { Role } from '../auth/roles';
 
 /** The demo's three reps, the manager and the office. */
@@ -41,6 +42,10 @@ export function demoCampaigns(): Campaign[] {
     { k: campKey(d2, 0), status: 'ended', date: d2, auds: ['pp'], reps: [maya, daniel, priya], goal: 1, past: true, since: d2 },
   ];
 }
+
+/** The demo reps' priorities: the audiences of their campaigns. */
+const two = (a: string, b: string): RepProfile => ({ cap: 200, batch: 25, on: true, priorities: [{ aud: a, pct: 60 }, { aud: b, pct: 40 }, { aud: null, pct: 0 }, { aud: null, pct: 0 }, { aud: null, pct: 0 }] });
+export const DEMO_PROFILES: Record<RepKey, RepProfile> = { [DEMO_REP.maya]: two('pp', 'sm'), [DEMO_REP.daniel]: two('ad', 'mb'), [DEMO_REP.priya]: two('mb', 'ad') };
 
 /** Each demo rep's usual day, for the seeded daily numbers: calls, connect, conversation and lead rates. */
 export const DEMO_DAY_BASE: Record<RepKey, number[]> = { [DEMO_REP.maya]: [112, .27, .14, .45], [DEMO_REP.daniel]: [104, .24, .12, .4], [DEMO_REP.priya]: [96, .29, .15, .35] };

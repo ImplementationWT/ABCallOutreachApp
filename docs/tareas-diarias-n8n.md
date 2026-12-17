@@ -19,10 +19,6 @@ El workflow `integrations/n8n/daily-jobs.json` llama a la app (`POST /api/jobs`)
 4. En Users, escribir el correo de cada rep. En Global Assignment Rules, escribir quién recibe el resumen y encender los correos.
 5. Activar el workflow.
 
-## Volumen diario real
-
-`npm run db:scale` muestra el valor actual y `npm run db:scale -- 1` deja 200 contactos por rep y 100 por "Request more". Hacerlo **después** de desplegar esta versión: con la anterior, repartir 200 por rep sobre miles de contactos bloquea la app durante muchos segundos.
-
 Para que Lead Source Name lleve el nombre del rep, volver a importar también `lead-handoff.json` (`docs/paso-a-ventas-n8n.md`).
 
 Si monday falla o los dos tableros llegan vacíos, no se cambia nada: nadie vuelve a las listas por un error.
