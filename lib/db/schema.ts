@@ -95,6 +95,8 @@ const SERVER_SCHEMAS: Record<string, Schema> = {
   property_locks: obj(['date', 'prop', 'rep'], { _id: str, date, prop: str, rep: str }),
   // One-time data changes already applied (lib/db/migrations.ts)
   migrations: obj(['at', 'what', 'result'], { _id: str, at: str, what: str, result: str }),
+  // The property loads written from the Data loads page (lib/db/data-loads.ts)
+  data_loads: obj(['at', 'by', 'file', 'rows', 'skipped'], { _id: str, at: str, by: str, file: str, rows: num, skipped: num, warnings: num, props: { bsonType: 'object' }, contacts: { bsonType: 'object' }, phones: num }),
 };
 const SERVER_INDEXES: Record<string, IndexDescription[]> = { property_locks: [{ key: { date: 1, rep: 1 } }] };
 

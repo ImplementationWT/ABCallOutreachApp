@@ -6,13 +6,13 @@ import {
   AUDK, AUDS, C, CALLS, isTextOut, CFG, LEADS, OUT, PROPS, TODAY, isNoOut,
   P, ctsOf, elig, first, nice, tidy, numOr, owners, fmtD, fmtS, propStatus, relDay, slotsOf, type Contact, type Status,
 } from '@/lib/domain';
-import { denied, dispatch, inp, on } from '@/lib/state/actions';
-import { can } from '@/lib/state/auth';
-import { S, toast } from '@/lib/state/store';
-import { KPI_GRID, paged, AudPill, Icon, Kv, OutPill, P2Tag, PageHeader, PermitPill, Pill, StPill, StatFilter } from '@/components/ui';
+import { dispatch, inp, on } from '@/lib/state/actions';
+import { S } from '@/lib/state/store';
+import { KPI_GRID, paged, AudPill, Icon, Kv, OutPill, PageHeader, PermitPill, Pill, StPill, StatFilter } from '@/components/ui';
 import { Select } from '@/components/ui/select';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { HistList } from '@/components/rep';
+import { PrpImport } from './data-loads';
 
 export function PrpSide() {
   return <Sidebar k="prp" items={[['Records'], ['props', 'Properties', 'home'], ['cts', 'Contacts', 'users'], ['Data'], ['imp', 'Data loads', 'upload']]}
@@ -162,34 +162,7 @@ function PrpContacts() {
   </>;
 }
 
-const IROW = 'grid-cols-[130px_minmax(0,1fr)_120px_120px_120px_minmax(0,1fr)]';
-/** Sample loads of the demo, dated five days back (the artifact showed Oct 28 for Nov 2). */
+/** The date the demo's properties say they were loaded. */
 const loadDay = () => addDays(T0, -5);
-const LOADS = (): [string, string, number, number, number, string][] => [
-  [fmtD(loadDay()), 'PropertyRadar, Pacific Palisades and Sunset Mesa', 34, 66, 3, 'Matched by address and phone'],
-  [fmtD(loadDay()), 'PropertyRadar, Malibu and Altadena', 29, 56, 2, 'Contacts without a phone: 9, waiting for enrichment'],
-];
-function PrpImport() {
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!can('prp.edit')) { e.target.value = ''; denied(); return; }
-    const el = e.currentTarget;
-    if (el.files && el.files.length) toast(`${el.files[0].name} received. In the app it is matched by address and phone before loading`);
-    el.value = '';
-  };
-  const imp = paged('imp', LOADS());
-  return <>
-    <PageHeader t="Data loads" sub="How properties and contacts get into the app."
-      acts={<label className="btn pri"><Icon n="upload" s={15} />Load a PropertyRadar file<input type="file" accept=".csv,.xlsx" data-up="imp" style={{ display: 'none' }} onChange={onFile} /></label>} />
-    <div className="rows">
-      <div className={`row head ${IROW}`}><span>Date</span><span>File</span><span>Properties</span><span>Contacts</span><span>Duplicates</span><span>Note</span></div>
-      {imp.rows.map((r, i) => <div key={i} className={`row ${IROW}`}><div className="cell"><b>{r[0]}</b></div><div className="t"><b>{r[1]}</b></div><div className="cell">{r[2]}</div><div className="cell">{r[3]}</div><div className="cell">{r[4]} merged</div><div className="cell muted">{r[5]}</div></div>)}
-    </div>
-    {imp.pager}
-    <div className="grid2 mt-[14px]">
-      <div className="card"><h3><Icon n="check" s={16} />What a load does</h3><ul className="sm m-0 pl-[18px]"><li>Matches each row to an existing property by address, and each contact by phone, so nothing is loaded twice.</li><li>Keeps every phone of a contact as its own number, so a wrong one does not lose the others.</li><li>Leaves the call history untouched.</li><li>Pushes new properties and contacts to monday.</li></ul></div>
-      <div className="card border-dashed"><h3><Icon n="layers" s={16} />Phase 2 <P2Tag /></h3><ul className="sm m-0 pl-[18px]"><li>Daily automatic feed instead of manual files.</li><li>Batch enrichment for contacts without a phone, before lists are built.</li><li>New audiences by trigger: property sold, new permit issued, priority contacts.</li><li>One zone still to load: AB confirms which one.</li></ul></div>
-    </div>
-  </>;
-}
 
 export const PrpPages: Record<'props' | 'cts' | 'imp', () => React.ReactNode> = { props: PrpList, cts: PrpContacts, imp: PrpImport };
